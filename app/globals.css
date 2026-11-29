@@ -259,7 +259,7 @@ svg { flex-shrink: 0; }
 @media (max-width: 760px) {
   .main-content { padding-top: 20px; }
   .workspace { margin-left: 0; }
-  .topbar { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; height: auto; min-height: 58px; padding: 8px 12px; }
+  .topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; height: auto; min-height: 58px; padding: 8px 12px; }
   .search { grid-column: 1/-1; grid-row: 2; width: 100%; }
   .top-actions { grid-column: 3; grid-row: 1; gap: 5px; }
   .top-profile span, .lang-btn svg:last-child { display: none; }
@@ -267,7 +267,7 @@ svg { flex-shrink: 0; }
   .mobile-menu { display: inline-flex; color: var(--text); grid-column: 1; grid-row: 1; }
   .mobile-menu svg { width: 19px; height: 19px; }
   .mobile-brand { display: block; grid-column: 2; grid-row: 1; }
-  .mobile-brand .brand { font-size: 22px; gap: 6px; }
+  .mobile-brand .brand { width: 100%; font-size: 22px; gap: 6px; white-space: normal; }
   .mobile-brand img { width: 26px; height: 26px; }
   .sidebar { display: none; width: min(245px,80vw); top: 107px; bottom: 62px; }
   .sidebar.is-open { display: flex; }
@@ -286,11 +286,19 @@ svg { flex-shrink: 0; }
   .hero { min-height: 263px; }
   .hero h2 { font-size: 43px; max-width: 260px; }
   .hero-art { object-position: 66% center; }
+  .hero-cta { flex-wrap: nowrap; column-gap: 10px; }
+  .hero-cta .btn { padding-inline: 12px; }
   .daily-grid { grid-template-columns: 1fr 1fr; }
   .game-cover { min-height: 305px; }
   .options-grid { grid-template-columns: 1fr; }
   .game-caption h3 { font-size: 17px; }
   .game-card .favorite { min-height: 40px; min-width: 40px; }
+}
+@media (max-width: 400px) {
+  .hero-cta { flex-direction: column; align-items: flex-start; }
+}
+@media (max-width: 375px) {
+  .lang-btn span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; animation-duration: 0s !important; }

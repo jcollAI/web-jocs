@@ -1,0 +1,152 @@
+name: Package for Cloudflare Pages
+on:
+  push:
+    branches: [codex/cloudflare-pages-package]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ENABLE_INDEXING: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Check upload contents and Pages limits
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path('out')
+          required = [
+              'index.html', '404.html', 'en/index.html', 'es/index.html',
+              'robots.txt', '_headers', 'manifest.webmanifest', 'sw.js',
+          ]
+          for name in required:
+              assert (root / name).is_file(), f'Missing {name}'
+          assert 'Disallow: /' in (root / 'robots.txt').read_text()
+          assert 'X-Robots-Tag: noindex, nofollow' in (root / '_headers').read_text()
+          assert 'noindex' in (root / 'en/index.html').read_text()
+          files = [path for path in root.rglob('*') if path.is_file()]
+          assert not any(path.name.startswith('.env') for path in files)
+          largest = max(files, key=lambda path: path.stat().st_size)
+          total = sum(path.stat().st_size for path in files)
+          print(f'Cloudflare asset count: {len(files)}; total: {total} bytes; largest: {largest.name} ({largest.stat().st_size} bytes)')
+          assert len(files) <= 1000, 'Above the Pages dashboard file count limit'
+          assert largest.stat().st_size <= 25 * 1024 * 1024, 'Above the Pages individual file size limit'
+          PY
+      - run: npx playwright install chromium
+      - name: Verify the static export with Chromium
+        shell: bash
+        run: |
+          python3 -m http.server 3110 --bind 127.0.0.1 --directory out > "$RUNNER_TEMP/static-server.log" 2>&1 &
+          static_server=$!
+          trap 'kill "$static_server" 2>/dev/null || true' EXIT
+          curl --silent --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3110/ > /dev/null
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { chromium, devices, expect } from '@playwright/test';
+
+          const baseURL = 'http://127.0.0.1:3110';
+          const browser = await chromium.launch();
+          try {
+            const page = await browser.newPage({ baseURL });
+            const errors = [];
+            page.on('pageerror', (error) => errors.push(error.message));
+            page.on('response', (response) => {
+              if (response.status() >= 400 && !new URL(response.url()).pathname.endsWith('favicon.ico')) {
+                errors.push(response.status() + ' ' + response.url());
+              }
+            });
+            await page.goto('/');
+            await page.waitForURL('**/en/');
+            await expect(page.getByRole('heading', { name: 'The daily arcade.' })).toBeVisible();
+            await page.goto('/en/games/');
+            const cards = page.locator('.game-card > a');
+            await expect(cards).toHaveCount(30);
+            const english = await cards.evaluateAll((links) => links.map((link) => link.href));
+            assert.equal(new Set(english).size, 30);
+            for (const url of english) {
+              const response = await page.goto(url);
+              assert.equal(response?.status(), 200, url);
+              await page.getByRole('button', { name: 'Start game' }).click();
+              await expect(page.locator('.game-stage .exercise h2')).toBeVisible();
+            }
+            console.log('Passed: 30 games launched from the English catalog');
+
+            await page.goto('/es/juegos/');
+            await expect(cards).toHaveCount(30);
+            const spanish = await cards.evaluateAll((links) => links.map((link) => link.href));
+            assert.equal(new Set(spanish).size, 30);
+            for (const url of spanish) {
+              assert.equal((await page.request.get(url)).status(), 200, url);
+            }
+            console.log('Passed: all 30 Spanish game routes resolve');
+
+            await page.goto('/en/');
+            await page.getByRole('link', { name: 'Play the challenge' }).click();
+            await page.waitForURL(/mode=daily/);
+            await page.getByRole('button', { name: 'Start game' }).click();
+            await page.locator('.game-stage .option').first().click();
+            await expect(page.getByRole('button', { name: 'Next round' })).toBeVisible();
+            console.log('Passed: daily game opens and accepts an answer');
+
+            const phone = await browser.newPage({ ...devices['iPhone 13'], baseURL, viewport: { width: 320, height: 720 } });
+            phone.on('pageerror', (error) => errors.push(error.message));
+            for (const locale of ['en', 'es']) {
+              await phone.goto('/' + locale + '/');
+              await phone.evaluate(() => document.fonts.ready);
+              assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320);
+              assert.equal(await phone.locator('.hero-art').evaluate((img) => img.decode().then(() => img.naturalWidth > 0)), true);
+            }
+            const search = phone.getByRole('textbox', { name: 'Buscar juegos' });
+            await expect(search).toBeInViewport({ ratio: 1 });
+            await search.fill('sudoku');
+            await search.press('Enter');
+            await expect(phone.locator('.game-card')).toHaveCount(1);
+            const favorite = phone.getByRole('button', { name: /Añadir a favoritos/ });
+            await favorite.tap();
+            await expect(phone.getByRole('button', { name: /Quitar de favoritos/ })).toHaveAttribute('aria-pressed', 'true');
+            await phone.reload();
+            await expect(phone.getByRole('button', { name: /Quitar de favoritos/ })).toHaveAttribute('aria-pressed', 'true');
+            console.log('Passed: mobile layout, search and persisted favorites');
+
+            await page.goto('/en/');
+            await page.evaluate(() => navigator.serviceWorker.ready);
+            const snake = '/en/games/snake/';
+            await page.goto(snake);
+            await page.getByRole('button', { name: 'Start game' }).click();
+            await expect(page.locator('.snake-head')).toHaveCount(1);
+            await expect.poll(() => page.evaluate(async (path) => {
+              const cache = await caches.open('kivorra-offline-v2');
+              return Boolean(await cache.match(path));
+            }, snake)).toBe(true);
+            await page.context().setOffline(true);
+            try {
+              await page.reload();
+              await page.getByRole('button', { name: 'Start game' }).click();
+              await expect(page.locator('.snake-head')).toHaveCount(1);
+            } finally {
+              await page.context().setOffline(false);
+            }
+            console.log('Passed: Neon Coil reopens and launches offline on the trailing-slash URL');
+            assert.deepEqual(errors, []);
+          } finally {
+            await browser.close();
+          }
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kivorra-Arcade-Cloudflare
+          path: out/
+          if-no-files-found: error
+          retention-days: 7

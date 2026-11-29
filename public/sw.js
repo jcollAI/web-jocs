@@ -21,7 +21,7 @@ async function asset(request) {
 
 async function navigate(request,url) {
   const cache=await caches.open(cacheName);
-  const eligible=practice.has(url.pathname)&&!url.search;
+  const eligible=practice.has(url.pathname.replace(/\/$/, ''))&&!url.search;
   try{
     const response=await fetch(request);
     if(eligible&&response.ok&&!response.headers.get('cache-control')?.includes('private')){
