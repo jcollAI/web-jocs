@@ -2,6 +2,11 @@ name: Mobile Lighthouse
 on:
   push:
     branches: [codex/mobile-lcp]
+    paths:
+      - 'app/**'
+      - 'components/**'
+      - 'public/**'
+      - '.github/workflows/mobile-lcp.yml'
 permissions:
   contents: read
 jobs:
@@ -51,7 +56,7 @@ jobs:
               cat "$RUNNER_TEMP/$label.log"
               exit 1
             fi
-            for run in 1 2 3; do
+            for run in 1 2 3 4 5; do
               report="$RUNNER_TEMP/$label-$run.json"
               "$lighthouse" "$url" --chrome-flags='--headless --no-sandbox --disable-dev-shm-usage' \
                 --only-categories=performance,accessibility,best-practices --output=json --output-path="$report" --quiet
@@ -65,10 +70,46 @@ jobs:
                 bestPractices: .categories["best-practices"].score,
                 lcpDetails: .audits["lcp-breakdown-insight"].details.items,
                 lcpDiscovery: .audits["lcp-discovery-insight"].details.items,
+                clsDetails: (if $run == "1" then .audits["cls-culprits-insight"].details.items else null end),
                 resources: [.audits["network-requests"].details.items[] |
                   select(.url|test("hero|woff2"))|{url, transferSize, resourceSize}]
               } | select(.LCP != null)' "$report" | tee -a "$RUNNER_TEMP/mobile-metrics.jsonl"
             done
+            HOME_URL="$url" BUILD_LABEL="$label" node --input-type=module <<'NODE'
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch();
+          try {
+            for (const [width, height, locale] of [[320, 700, 'en'], [390, 844, 'es'], [768, 1024, 'es'], [1280, 900, 'en']]) {
+              const page = await browser.newPage({ viewport: { width, height } });
+              const url = new URL('/' + locale, process.env.HOME_URL);
+              const heroRequests = [];
+              const errors = [];
+              page.on('request', (request) => {
+                if (request.resourceType() === 'image' && request.url().includes('hero.webp')) heroRequests.push(request.url());
+              });
+              page.on('pageerror', (error) => errors.push(error.message));
+              await page.goto(url.href);
+              const hero = page.locator('.hero-art');
+              await hero.evaluate((img) => img.decode());
+              await page.evaluate(() => document.fonts.ready);
+              const title = await page.locator('#hero-title').textContent();
+              const box = await hero.boundingBox();
+              const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+              const font = await page.locator('#hero-title').evaluate((node) => getComputedStyle(node).fontFamily);
+              if (!title || !box || box.width < 220 || !fits || errors.length || heroRequests.length !== 1) {
+                throw new Error(JSON.stringify({ title, box, fits, errors, heroRequests }));
+              }
+              console.log(JSON.stringify({ build: process.env.BUILD_LABEL, width, locale, title, box, font, heroRequests: heroRequests.length }));
+              if (width === 390) {
+                const screenshot = await page.locator('.hero').screenshot({ type: 'jpeg', quality: 63 });
+                console.log('HERO_PREVIEW_' + process.env.BUILD_LABEL + '=' + screenshot.toString('base64'));
+              }
+              await page.close();
+            }
+          } finally {
+            await browser.close();
+          }
+          NODE
           )
 
           if git diff --quiet "$BASELINE_SHA" HEAD -- app components public; then
@@ -80,4 +121,4 @@ jobs:
             measure baseline "$baseline_dir"
             measure candidate "$GITHUB_WORKSPACE"
           fi
-          jq -s 'group_by(.build)|map({build:.[0].build,LCPs:map(.LCP),medianLCP:(map(.LCP)|sort|.[1]),scores:map(.performance),TBTs:map(.TBT),CLSs:map(.CLS)})' "$RUNNER_TEMP/mobile-metrics.jsonl"
+          jq -s 'group_by(.build)|map({build:.[0].build,LCPs:map(.LCP),medianLCP:(map(.LCP)|sort|.[2]),scores:map(.performance),TBTs:map(.TBT),CLSs:map(.CLS)})' "$RUNNER_TEMP/mobile-metrics.jsonl"

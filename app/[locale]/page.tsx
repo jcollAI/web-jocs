@@ -27,7 +27,15 @@ export default async function Home({ params }: Props) {
       <p>{t('Play free games and take on a new challenge every day.','Juega gratis y ponte a prueba con un reto nuevo cada día.')}</p>
     </div>
     <section className="hero" aria-labelledby="hero-title">
-      <Image src="/art/hero.webp" alt="" fill priority sizes="(max-width: 760px) 100vw, 83vw" className="hero-art"/>
+      <Image
+        src="/art/hero.webp"
+        alt=""
+        fill
+        loading="eager"
+        fetchPriority="high"
+        sizes="(max-width: 760px) 100vw, 83vw"
+        className="hero-art"
+      />
       <div className="hero-shade"/>
       <div className="hero-content">
         <span className="hero-label"><Flame size={15} fill="currentColor"/>{t('Daily challenge','Reto diario')}</span>
