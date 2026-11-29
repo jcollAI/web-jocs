@@ -1,0 +1,185 @@
+import { bilingual as b, type Text } from '../i18n';
+import { countries } from './geography';
+import { footballers, footballSource, footballTitles, footballTitlesSource } from './football';
+import { modulo, shuffled } from './random';
+import populations from './population-2023.json';
+
+export type Country = { iso: string; flag: string; name: Text; capital: Text };
+export type Question = {
+  id: string; prompt: Text; choices: Text[]; correct: number; explanation: Text; source: string;
+  visual?: string; tier?: number;
+};
+export type Written = { prompt: Text; answer: Text; aliases: string[]; hints: Text[]; detail?: Text; source: string };
+export type Compare = { unit: Text; left: Text; right: Text; a: number; z: number; source: string };
+export type Timeline = { name: Text; year: number; source: string };
+
+const yes = b('True','Verdadero');
+const no = b('False','Falso');
+const nasa = 'https://science.nasa.gov/solar-system/';
+const noaa = 'https://oceanservice.noaa.gov/facts/';
+const earth = 'https://www.naturalearthdata.com/about/terms-of-use/';
+const wb = 'https://data.worldbank.org/indicator/SP.POP.TOTL';
+const fifa = 'https://www.fifa.com/en/tournaments/mens/worldcup';
+const info = 'https://www.cia.gov/the-world-factbook/field/capital/';
+const music = 'https://www.britannica.com/art/keyboard-instrument';
+const chemistry = 'https://iupac.org/what-we-do/periodic-table-of-elements/';
+
+function fact(id: string, en: string, es: string, correct: boolean, expl: string, esp: string, source: string): Question {
+  return { id, prompt: b(en,es), choices: [yes,no], correct: correct ? 0 : 1, explanation:b(expl,esp), source };
+}
+export const facts: Question[] = [
+  fact('venus-day','Venus takes longer to rotate once than it takes to orbit the Sun.','Venus tarda más en completar una rotación que una órbita alrededor del Sol.',true,'Venus rotates in about 243 Earth days and orbits in about 225.','Venus gira en unos 243 días terrestres y orbita en unos 225.',nasa),
+  fact('sun-planet','The Sun is a planet.','El Sol es un planeta.',false,'The Sun is a star.','El Sol es una estrella.',nasa),
+  fact('pacific','The Pacific Ocean is larger than the Atlantic Ocean.','El océano Pacífico es más grande que el Atlántico.',true,'The Pacific is Earth’s largest ocean basin.','El Pacífico es la cuenca oceánica más grande de la Tierra.',noaa),
+  fact('keys','A standard modern concert piano has 88 keys.','Un piano de concierto moderno estándar tiene 88 teclas.',true,'The usual range spans 52 white and 36 black keys.','El teclado habitual tiene 52 teclas blancas y 36 negras.',music),
+  fact('gold','Ag is the chemical symbol for gold.','Ag es el símbolo químico del oro.',false,'Ag means silver. The symbol for gold is Au.','Ag representa la plata. El símbolo del oro es Au.',chemistry),
+  fact('mars','Mars has two known moons.','Marte tiene dos lunas conocidas.',true,'The moons are Phobos and Deimos.','Sus lunas son Fobos y Deimos.',nasa),
+  fact('antarctica','Antarctica is the smallest continent by area.','La Antártida es el continente más pequeño por superficie.',false,'Australia is smaller than Antarctica.','Australia es más pequeña que la Antártida.',earth),
+  fact('cap','The capital of Australia is Sydney.','La capital de Australia es Sídney.',false,'Canberra is the capital of Australia.','Canberra es la capital de Australia.',info),
+  fact('mercury','Mercury is closer to the Sun than any other planet.','Mercurio está más cerca del Sol que cualquier otro planeta.',true,'Mercury has the innermost planetary orbit.','Mercurio tiene la órbita planetaria más interior.',nasa),
+  fact('jupiter','Jupiter is smaller than Neptune.','Júpiter es más pequeño que Neptuno.',false,'Jupiter is the largest planet in the solar system.','Júpiter es el planeta más grande del sistema solar.',nasa),
+  fact('carbon','Carbon has atomic number 6.','El carbono tiene número atómico 6.',true,'Every carbon nucleus contains six protons.','Cada núcleo de carbono contiene seis protones.',chemistry),
+  fact('chile','Chile shares a land border with Brazil.','Chile tiene frontera terrestre con Brasil.',false,'Chile borders Peru, Bolivia and Argentina.','Chile limita con Perú, Bolivia y Argentina.',earth),
+  fact('moon','Earth’s Moon has phases.','La Luna de la Tierra tiene fases.',true,'We see varying fractions of its sunlit half over its orbit.','Vemos distintas porciones de su mitad iluminada a lo largo de la órbita.',nasa),
+  fact('helium','Helium is heavier than oxygen at the atomic level.','El helio pesa más que el oxígeno a nivel atómico.',false,'A helium atom has less mass than an oxygen atom.','Un átomo de helio tiene menos masa que uno de oxígeno.',chemistry),
+  fact('nile','The Nile flows into the Mediterranean Sea.','El Nilo desemboca en el mar Mediterráneo.',true,'It reaches the Mediterranean through its delta in northern Egypt.','Desemboca en el Mediterráneo por su delta en el norte de Egipto.',earth),
+  fact('saturn','Saturn is the only planet that has rings.','Saturno es el único planeta con anillos.',false,'All four giant planets in the solar system have rings.','Los cuatro planetas gigantes del sistema solar tienen anillos.',nasa),
+];
+
+function quiz(id: string, prompt: Text, choices: Text[], explanation: Text, source: string, tier = 0): Question {
+  return { id, prompt, choices, correct: 0, explanation, source, tier };
+}
+
+export const knowledge = [
+  quiz('orange',b('What is the nearest star to Earth?','¿Cuál es la estrella más cercana a la Tierra?'),[b('The Sun','El Sol'),b('Sirius','Sirio'),b('Proxima Centauri','Próxima Centauri'),b('Polaris','Polaris')],b('The Sun is at the center of our solar system.','El Sol está en el centro de nuestro sistema solar.'),nasa),
+  quiz('piano',b('How many black keys does a standard piano have?','¿Cuántas teclas negras tiene un piano estándar?'),['36','52','38','44'].map((value)=>b(value,value)),b('A standard piano has 36 black keys and 52 white keys.','Un piano estándar tiene 36 teclas negras y 52 blancas.'),music,1),
+  quiz('zn',b('Which element has the symbol Zn?','¿Qué elemento tiene el símbolo Zn?'),[b('Zinc','Zinc'),b('Zirconium','Circonio'),b('Neon','Neón'),b('Xenon','Xenón')],b('Zinc is element 30.','El zinc es el elemento 30.'),chemistry,1),
+  quiz('salt',b('Which ocean basin contains the Mariana Trench?','¿En qué océano está la fosa de las Marianas?'),[b('Pacific','Pacífico'),b('Atlantic','Atlántico'),b('Indian','Índico'),b('Arctic','Ártico')],b('The trench is in the western Pacific.','La fosa está en el Pacífico occidental.'),noaa,1),
+  quiz('uranus',b('Which planet was discovered by William Herschel in 1781?','¿Qué planeta descubrió William Herschel en 1781?'),[b('Uranus','Urano'),b('Mercury','Mercurio'),b('Mars','Marte'),b('Neptune','Neptuno')],b('Uranus was the first planet found with a telescope.','Urano fue el primer planeta descubierto con un telescopio.'),nasa,2),
+  quiz('two',b('What is the second lightest chemical element?','¿Cuál es el segundo elemento químico más ligero?'),[b('Helium','Helio'),b('Hydrogen','Hidrógeno'),b('Lithium','Litio'),b('Beryllium','Berilio')],b('Helium follows hydrogen in the periodic table.','El helio viene después del hidrógeno en la tabla periódica.'),chemistry,2),
+  quiz('met',b('Which metallic element has the symbol W?','¿Qué metal tiene el símbolo W?'),[b('Tungsten','Wolframio'),b('Tin','Estaño'),b('Tantalum','Tántalo'),b('Vanadium','Vanadio')],b('W comes from the name wolfram.','La W procede del nombre wolframio.'),chemistry,2),
+  quiz('gen',b('Which of these planets has the shortest year?','¿Cuál de estos planetas tiene el año más corto?'),[b('Mercury','Mercurio'),b('Earth','Tierra'),b('Mars','Marte'),b('Saturn','Saturno')],b('Mercury orbits the Sun in about 88 Earth days.','Mercurio orbita el Sol en unos 88 días terrestres.'),nasa),
+];
+
+const lineups = [
+  ['2022','Argentina','Argentina','E. Martínez, Molina, Romero, Otamendi, Tagliafico, De Paul, Enzo Fernández, Mac Allister, Messi, Álvarez, Di María'],
+  ['2022','France','Francia','Lloris, Koundé, Varane, Upamecano, Theo Hernández, Tchouaméni, Rabiot, Dembélé, Griezmann, Mbappé, Giroud'],
+  ['2018','Croatia','Croacia','Subašić, Vrsaljko, Lovren, Vida, Strinić, Brozović, Modrić, Rakitić, Rebić, Mandžukić, Perišić'],
+  ['2014','Germany','Alemania','Neuer, Lahm, Boateng, Hummels, Höwedes, Schweinsteiger, Kramer, Müller, Kroos, Özil, Klose'],
+  ['2010','Spain','España','Casillas, Sergio Ramos, Piqué, Puyol, Capdevila, Busquets, Xabi Alonso, Xavi, Pedro, David Villa, Iniesta'],
+  ['2010','Netherlands','Países Bajos','Stekelenburg, Van der Wiel, Heitinga, Mathijsen, Van Bronckhorst, Van Bommel, De Jong, Robben, Sneijder, Kuyt, Van Persie'],
+  ['2006','Italy','Italia','Buffon, Zambrotta, Cannavaro, Materazzi, Grosso, Camoranesi, Pirlo, Gattuso, Perrotta, Totti, Toni'],
+  ['2002','Brazil','Brasil','Marcos, Cafu, Lúcio, Edmílson, Roque Júnior, Roberto Carlos, Gilberto Silva, Kléberson, Ronaldinho, Rivaldo, Ronaldo'],
+] as const;
+
+export function reorder(question: Question, rng: () => number): Question {
+  const options = shuffled(question.choices.map((text,index) => ({ text,index })), rng);
+  return { ...question, choices: options.map((option) => option.text), correct: options.findIndex((option) => option.index === question.correct) };
+}
+
+function chosen<T>(items: T[], count: number, rng: () => number, day?: number): T[] {
+  if (day === undefined) return shuffled(items,rng).slice(0,count);
+  return Array.from({ length: Math.min(count,items.length) }, (_,index) => items[modulo(day*count+index,items.length)]);
+}
+
+export function questions(id: string, rng: () => number, count: number, day?: number): Question[] {
+  let pool: Question[];
+  if (id === 'flag-master' || id === 'country-shape' || id === 'capital-challenge') {
+    pool = countries.map((country) => {
+      const capital = id === 'capital-challenge';
+      const flag = id === 'flag-master';
+      const answers = (entry: Country) => capital ? entry.capital : entry.name;
+      const choices = [answers(country), ...shuffled(countries.filter((entry) => entry !== country),rng).slice(0,3).map(answers)];
+      const explanation = capital ? b(country.capital.en + ' is the capital listed for ' + country.name.en + '.',
+        country.capital.es + ' es la capital indicada para ' + country.name.es + '.') : country.name;
+      return {
+        id: country.iso, prompt: capital ? b('What is the capital of ' + country.name.en + '?','¿Cuál es la capital de ' + country.name.es + '?') :
+          flag ? b('Which country uses this flag?','¿De qué país es esta bandera?') : b('Which country has this outline?','¿A qué país pertenece esta silueta?'),
+        choices, correct: 0, explanation, source: capital ? info : flag ? 'https://github.com/lipis/flag-icons' : earth,
+        visual: capital ? undefined : flag ? '/flags/' + country.flag + '.svg' : '/shapes/' + country.iso + '.svg',
+      };
+    });
+  } else if (id === 'starting-eleven') {
+    pool = lineups.map(([year,en,es,players],index) => quiz('eleven-'+index,
+      b('World Cup final, '+year+' · '+players,'Final del Mundial, '+year+' · '+players),
+      [b(en,es),...shuffled(lineups.filter((entry)=>entry[1]!==en),rng).slice(0,3).map((entry)=>b(entry[1],entry[2]))],
+      b(en+' fielded this starting eleven.',es+' presentó este once inicial.'),fifa));
+  } else if (id === 'number-sequence') {
+    pool = Array.from({length:28},(_,index) => {
+      const start = 2 + Math.floor(rng()*9);
+      const step = 2 + Math.floor(rng()*6);
+      const values = Array.from({length:6},(_,position) => index%3===0 ? start+step*position : index%3===1 ? start+step*position*position : start*step**position);
+      const correct = values[5];
+      const prompt = values.slice(0,5).join(' · ')+' · ?';
+      return quiz('sequence-'+index,b(prompt,prompt),[correct,correct+step,correct+2*step,correct-step].map((value)=>b(String(value),String(value))),b('Next value: '+correct,'Siguiente valor: '+correct),'');
+    });
+  } else if (id === 'knowledge-battle') {
+    const ordered = chosen(knowledge,count,rng,day).sort((a,z)=>(a.tier??0)-(z.tier??0));
+    return ordered.map((entry)=>reorder(entry,rng));
+  } else {
+    pool = facts;
+  }
+  return chosen(pool,count,rng,day).map((entry) => reorder(entry,rng));
+}
+
+const movies = [
+  ['Spirited Away','El viaje de Chihiro','A young girl works at a bathhouse for spirits after losing her way.','Una niña trabaja en una casa de baños para espíritus tras perderse.','2001',['sen to chihiro no kamikakushi','chihiro']],
+  ['Arrival','La llegada','A linguist tries to interpret an unfamiliar writing system before a conflict starts.','Una lingüista intenta interpretar una escritura desconocida antes de que estalle un conflicto.','2016',['arrival','la llegada']],
+  ['The Princess Bride','La princesa prometida','A boy hears a story about a farmhand, a princess and an improbable rescue.','Un niño escucha una historia sobre un mozo de granja, una princesa y un rescate improbable.','1987',['princess bride']],
+  ['The Truman Show','El show de Truman','A man notices that seemingly everyday events in his town follow an unusual script.','Un hombre descubre que los sucesos cotidianos de su pueblo siguen un guion extraño.','1998',['truman show']],
+  ['Finding Nemo','Buscando a Nemo','A nervous father crosses open water with a forgetful companion to find his child.','Un padre nervioso cruza el océano con una compañera olvidadiza para encontrar a su hijo.','2003',['finding nemo','nemo']],
+  ['Parasite','Parásitos','Members of one family seek work in a wealthy household, one role at a time.','Los miembros de una familia encuentran trabajo en una casa acomodada, uno tras otro.','2019',['gisaengchung','parasitos']],
+  ['The Lion King','El rey león','An exiled young heir grows up far from home before deciding whether to return.','Un joven heredero exiliado crece lejos de casa antes de decidir si regresa.','1994',['lion king','rey leon']],
+  ['Metropolis','Metrópolis','A son from an elite family discovers the underground labor that sustains his futuristic city.','El hijo de una familia privilegiada descubre el trabajo subterráneo que sostiene su ciudad futurista.','1927',['metropolis']],
+  ['Rear Window','La ventana indiscreta','An injured photographer studies his neighbors while confined to his apartment.','Un fotógrafo lesionado observa a sus vecinos desde su apartamento.','1954',['rear window','ventana indiscreta']],
+] as const;
+
+export function written(id: string, rng: () => number, count: number, day?: number): Written[] {
+  const pool = id === 'movie-detective' ? movies.map(([en,es,prompt,promptEs,year,aliases]) => ({
+    prompt:b(prompt,promptEs), answer:b(en,es), aliases:[...aliases], hints:[b('Original release: '+year,'Estreno original: '+year)], source:'https://www.bfi.org.uk/',
+  })) : footballers.map((player) => ({
+    prompt: id === 'guess-the-player' ? player.hint : b(player.path.join(' → '),player.path.join(' → ').replaceAll('loan','cesión')),
+    answer: b(player.name,player.name), aliases: player.aliases,
+    hints: id === 'guess-the-player' ? [player.detail,b(player.path.slice(0,3).join(' → '),player.path.slice(0,3).join(' → '))] :
+      [player.hint,player.detail], source:footballSource,
+  }));
+  return chosen(pool,count,rng,day);
+}
+
+export function comparisons(id: string, rng: () => number, count: number): Compare[] {
+  const values = Object.entries(populations).map(([iso,value]) => ({ name: countries.find((country) => country.iso.toUpperCase() === iso)!.name, value }));
+  const sets = id === 'population-battle' ? [{ unit:b('Population in 2023','Población en 2023'), source: wb, values }] :
+    id === 'football-higher-lower' ? [{ unit:b('European Cup titles through 2023–24','Copas de Europa hasta 2023–24'),source:footballTitlesSource,
+      values:footballTitles.map(([name,value])=>({name:b(name,name),value})) }] :
+    [
+      { unit:b('Number of known moons','Número de lunas conocidas'), source:nasa, values:[
+        {name:b('Earth','Tierra'),value:1},{name:b('Mars','Marte'),value:2},{name:b('Mercury','Mercurio'),value:0}] },
+      { unit:b('Atomic number','Número atómico'),source:chemistry, values:[
+        {name:b('Oxygen','Oxígeno'),value:8},{name:b('Zinc','Zinc'),value:30},{name:b('Gold','Oro'),value:79},{name:b('Calcium','Calcio'),value:20}] },
+      { unit:b('Year of FIFA World Cup final','Año de la final del Mundial'),source:fifa, values:[
+        {name:b('Mexico City · Estadio Azteca (second final)','Ciudad de México · Estadio Azteca (segunda final)'),value:1986},
+        {name:b('London · Wembley','Londres · Wembley'),value:1966},{name:b('Paris · Stade de France','París · Stade de France'),value:1998}] },
+    ];
+  const pairs = sets.flatMap(({unit,source,values})=>values.flatMap(({name,value})=>values.filter((other)=>other.value!==value)
+    .map((other)=>({unit,source,left:name,right:other.name,a:value,z:other.value}))));
+  return shuffled(pairs,rng).slice(0,count);
+}
+
+export const timelines: Timeline[][] = [
+  [
+    {name:b('First crewed Moon landing','Primer alunizaje tripulado'),year:1969,source:nasa},
+    {name:b('Space Shuttle Columbia’s first launch','Primer lanzamiento del transbordador Columbia'),year:1981,source:nasa},
+    {name:b('Launch of Voyager 1','Lanzamiento de la Voyager 1'),year:1977,source:nasa},
+    {name:b('Launch of the first ISS module','Lanzamiento del primer módulo de la EEI'),year:1998,source:nasa},
+    {name:b('First Viking landing on Mars','Primer aterrizaje de Viking en Marte'),year:1976,source:nasa},
+    {name:b('Launch of Hubble','Lanzamiento del Hubble'),year:1990,source:nasa},
+  ],
+  [
+    {name:b('First men’s FIFA World Cup','Primer Mundial de fútbol masculino'),year:1930,source:fifa},
+    {name:b('Spain wins its first men’s FIFA World Cup','España gana su primer Mundial masculino'),year:2010,source:fifa},
+    {name:b('France wins its first men’s FIFA World Cup','Francia gana su primer Mundial masculino'),year:1998,source:fifa},
+    {name:b('First FIFA Women’s World Cup','Primer Mundial de fútbol femenino'),year:1991,source:'https://www.fifa.com/en/tournaments/womens/womensworldcup'},
+    {name:b('Brazil wins its first men’s FIFA World Cup','Brasil gana su primer Mundial masculino'),year:1958,source:fifa},
+    {name:b('Germany hosts the men’s FIFA World Cup as a unified country','Alemania unificada acoge un Mundial masculino'),year:2006,source:fifa},
+  ],
+];

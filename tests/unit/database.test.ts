@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import { utcDate } from '../../lib/games/random';
+
+test('Postgres policies, privileged validation and moderation are enforced together',async()=>{
+  const db=new PGlite();
+  try{
+    const member='00000000-0000-4000-8000-000000000001';
+    const outsider='00000000-0000-4000-8000-000000000002';
+    await db.exec(`
+      create role anon;
+      create role authenticated;
+      create role service_role bypassrls;
+      create schema auth;
+      create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+      $$;
+      grant usage on schema auth to authenticated,anon,service_role;
+      insert into auth.users values ('${member}'),('${outsider}');
+    `);
+    const sql=await readFile('supabase/migrations/20261129010000_arcade.sql','utf-8');
+    await db.exec(sql);
+    await db.exec(`insert into public.profiles(id,username,ranking_visible) values
+       ('${member}','arcade_tester',true),('${outsider}','another_tester',false);
+       insert into public.admin_members values ('${member}');`);
+    const first=await db.query<{id:string}>(`select id from auth.users where id=$1`,[member]);
+    assert.equal(first.rows[0].id,member);
+    await db.exec(`set role authenticated; set "request.jwt.claim.sub" = '${outsider}';`);
+    assert.equal((await db.query('select * from public.profiles')).rows.length,1);
+    assert.equal((await db.query('select * from public.profiles where id=$1',[member])).rows.length,0);
+    assert.equal((await db.query("update public.profiles set username='unpermitted' where id=$1 returning id",[member])).rows.length,0);
+    await assert.rejects(db.query('select questions from public.ranked_runs'),/permission denied/i);
+    await assert.rejects(db.query('select public.moderate_feedback(gen_random_uuid(),\'reviewed\')'),/42501|insufficient_privilege/i);
+    await db.exec('reset role; set role service_role;');
+    const questions=JSON.stringify(Array.from({length:5},()=>({prompt:{en:'Question',es:'Pregunta'},valid:['right'],explanation:{en:'Right',es:'Bien'}})));
+    const day=utcDate();
+    const {rows:[created]}=await db.query<{id:string}>('select public.start_ranked_run($1,\'world\',$2,$3) as id',[member,day,questions]);
+    const duplicate=await db.query<{id:string}>('select public.start_ranked_run($1,\'world\',$2,$3) as id',[member,day,questions]);
+    assert.equal(duplicate.rows[0].id,created.id);
+    const answer=async(actor:string,round:number,guess:string)=>(await db.query<{result:{error?:string;correct?:boolean}}>(
+      'select public.answer_ranked_run($1,$2,$3,$4) as result',[actor,created.id,round,guess])).rows[0].result;
+    assert.equal((await answer(outsider,0,'right')).error,'missing');
+    assert.equal((await answer(member,1,'right')).error,'stale');
+    assert.equal((await answer(member,0,'right')).error,'fast');
+    for(let round=0;round<5;round++){
+      await db.query("update public.ranked_runs set round_started_at=now()-interval '1 second' where id=$1",[created.id]);
+      assert.equal((await answer(member,round,round===2?'wrong':'right')).correct,round!==2);
+    }
+    assert.equal((await answer(member,4,'right')).error,'stale');
+    const ranked=await db.query<{username:string;score:number}>('select * from public.get_ranked_leaderboard(\'world\',$1)',[day]);
+    assert.deepEqual(ranked.rows.map(({username,score})=>({username,score})),[{username:'arcade_tester',score:400}]);
+    for(let i=0;i<5;i++){
+      const saved=await db.query<{ok:boolean}>('select public.submit_feedback($1,\'local-test\',null,\'A report for moderation\') ok',[outsider]);
+      assert.equal(saved.rows[0].ok,i<4);
+    }
+    const reports=await db.query<{id:string}>('select id from public.feedback_reports');
+    assert.equal(reports.rows.length,4);
+    await db.exec(`reset role; set role authenticated; set "request.jwt.claim.sub" = '${member}';`);
+    const moderated=await db.query<{ok:boolean}>('select public.moderate_feedback($1,\'reviewed\') ok',[reports.rows[0].id]);
+    assert.equal(moderated.rows[0].ok,true);
+    await db.exec('reset role;');
+    assert.equal((await db.query('select * from public.admin_audit_logs')).rows.length,1);
+  }finally{await db.close();}
+});
