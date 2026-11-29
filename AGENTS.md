@@ -1,8 +1,8 @@
 # Kivorra Arcade
 
-Project checkout and its external resources are dedicated to this project. Use the cloud workspace and Cloud Browser for manual QA. Read REPORT.md, PROGRESS.md and TASKS.md before making changes in a new session. The GitHub repository is jcollAI/web-jocs. Keep main as the connected product and site-preview as the guest export. DEPLOYMENT.md explains how to clone the project or restore it from the Git bundle.
+Project checkout and its external resources are dedicated to this project. Use the cloud workspace and Cloud Browser for manual QA. Read REPORT.md, PROGRESS.md, TASKS.md, DEPLOYMENT.md and TESTING.md before making changes in a new session. The GitHub repository is jcollAI/web-jocs. Keep main as the connected product and site-preview as the guest export. DEPLOYMENT.md explains how to clone the project or restore it from the Git bundle.
 
-Use npm with the lockfile and Node 22 or later. Verify changes with real checks and maintain TESTING.md. Keep player-facing copy localized, keep registration optional, and keep guest results out of server-verified rankings. Add games through the typed catalog and keep licenses and sources current.
+Use Node 24 and `npm ci` to reproduce GitHub Actions. Run the `Verify` suite and maintain TESTING.md. Use the ephemeral Supabase stack in CI for connected tests while hosted quota is full. Keep player-facing copy localized, keep registration optional, and keep guest results out of server-verified rankings. Add games through the typed catalog and keep licenses and sources current.
 
 Production publication, spending, buying domains, new subscriptions, and AdSense review require the owner's express approval. Keep previews out of search indexes. Keep privileged credentials in environment variables and outside Git.
 
