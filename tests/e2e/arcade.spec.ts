@@ -114,8 +114,8 @@ for(const game of games){
   });
 }
 
-test('daily game is deterministic and saves score, streak and share text on this device',async({page, context})=>{
-  await context.grantPermissions(['clipboard-read','clipboard-write']);
+test('daily game is deterministic and saves score, streak and share text on this device',async({page,context,browserName})=>{
+  if(browserName==='chromium')await context.grantPermissions(['clipboard-read','clipboard-write']);
   await page.clock.setFixedTime(new Date('2026-11-29T13:10:00Z'));
   const day=dayNumber('2026-11-29');
   const list=questions('flag-master',random(day),5,day);
@@ -133,23 +133,29 @@ test('daily game is deterministic and saves score, streak and share text on this
   }
   await expect(page.locator('.result-number')).toHaveText('500');
   await page.getByRole('button',{name:'Share result'}).click();
-  await expect(page.getByRole('status')).toHaveText('Result copied.');
-  expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('Flag Sprint · 2026-11-29 · 500 pts');
+  const summary='Flag Sprint · 2026-11-29 · 500 pts';
+  const copied=page.getByText('Result copied.',{exact:true});
+  const manualCopy=page.getByRole('textbox',{name:'Copy your result'});
+  if(browserName==='chromium'){
+    await expect(copied).toBeVisible();
+    expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain(summary);
+  }else{
+    await expect(copied.or(manualCopy)).toBeVisible();
+    if(await manualCopy.isVisible())await expect(manualCopy).toHaveValue(new RegExp(summary));
+  }
   await page.getByRole('link',{name:'See your stats'}).click();
   await expect(page.getByText('500 pts').first()).toBeVisible();
   await page.getByRole('link',{name:'Daily challenges',exact:true}).click();
   await expect(page.getByText('Played today')).toBeVisible();
 });
 
-test('guest navigation, preferences, search and accessibility',async({page})=>{
+test('guest navigation, preferences and search',async({page})=>{
   const errors:string[]=[];
   const failed:string[]=[];
   page.on('pageerror',(error)=>errors.push(error.message));
   page.on('response',(response)=>{if(response.status()>=400)failed.push(response.url()+' '+response.status());});
   await page.goto('/en');
   await expect(page.getByRole('heading',{name:'The daily arcade.'})).toBeVisible();
-  const audit=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
-  expect(audit.violations.map(({id,nodes})=>({id,targets:nodes.map((node)=>node.target)}))).toEqual([]);
   await page.getByRole('button',{name:'Add to favorites · Lexicon Five'}).click();
   await page.getByRole('link',{name:'Favorites',exact:true}).click();
   await expect(page).toHaveURL(/favorites$/);
@@ -174,11 +180,25 @@ test('guest navigation, preferences, search and accessibility',async({page})=>{
   expect(failed.filter((url)=>!url.includes('favicon'))).toEqual([]);
 });
 
-test('mobile navigation and touch controls stay visible and fit the viewport',async({browser,baseURL})=>{
+test('the home page passes automated accessibility checks',async({page})=>{
+  await page.goto('/en');
+  const audit=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+  expect(audit.violations.map(({id,nodes})=>({id,targets:nodes.map((node)=>node.target)}))).toEqual([]);
+});
+
+test('mobile navigation and touch controls stay visible and fit the viewport',async({browser,browserName,baseURL})=>{
+  test.skip(browserName==='firefox','Firefox does not support mobile device emulation.');
   const phone=await browser.newContext({...devices['iPhone 13'],baseURL});
   try{
     const page=await phone.newPage();
+    await page.setViewportSize({width:320,height:720});
     await page.goto('/es');
+    await page.evaluate(() => document.fonts.ready);
+    const fits=await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    expect(fits).toBe(true);
+    await expect(page.getByRole('link',{name:'Cuenta',exact:true})).toBeInViewport({ratio:1});
+    await expect(page.getByRole('textbox',{name:'Buscar juegos'})).toBeInViewport({ratio:1});
+    await page.setViewportSize(devices['iPhone 13'].viewport);
     await expect(page.getByRole('link',{name:'Cuenta',exact:true})).toBeVisible();
     await expect(page.getByRole('navigation',{name:'Navegación móvil'})).toBeVisible();
     await page.getByRole('navigation',{name:'Navegación móvil'}).getByRole('link',{name:'Retos'}).tap();

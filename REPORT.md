@@ -9,8 +9,8 @@
 | Previsualització | Implementada i verificada | [Kivorra a Codex Sites](https://kivorra-arcade-preview.joancoll2007.chatgpt.site). Accés privat amb ChatGPT. Catàleg convidat i cinc reptes diaris. |
 | Producció | Pendent d'autorització | Es reserva per al domini i la versió connectada que aprovi el titular. |
 | GitHub | Historial verificat al remot | Repositori públic amb `main`, `site-preview` i el flux `Verify`. [Repositori](https://github.com/jcollAI/web-jocs) · [GitHub Actions](https://github.com/jcollAI/web-jocs/actions/workflows/verify.yml) |
-| Supabase | Verificat a l'entorn de proves | Auth, PostgreSQL, PostgREST i Mailpit amb una base aïllada. Supabase ha denegat un tercer projecte gratuït allotjat. |
-| Vercel i Netlify | Connexions comprovades | Vercel s'ha utilitzat per consultar disponibilitat de dominis. Netlify identifica un equip en pla Free que pot allotjar una previsualització posterior. |
+| Supabase | Verificat a l'entorn de proves | Auth, PostgreSQL, PostgREST i Mailpit amb una base aïllada. El límit gratuït continua ocupat amb dos projectes actius. El flux de GitHub usa una base efímera amb les migracions del repositori. |
+| Vercel i Netlify | Connexions comprovades | Netlify identifica un equip Free amb 300 crèdits mensuals i admet Next.js i ús comercial. El pla de l'equip Vercel continua per verificar. [Condicions de desplegament](DEPLOYMENT.md) |
 | Cloud Browser | Verificat | Joc iniciat al núvol i porta d'accés del Site comprovada sense sessió. |
 
 ## Funcionalitats
@@ -22,6 +22,7 @@
 | Comptes, puntuació i moderació | Implementats i verificats amb dades de prova | Registre i recuperació, exportació i eliminació, importació de progrés, puntuació autoritativa de capitals i futbol i moderació amb auditoria. |
 | Duels | Implementats i verificats amb dades de prova | Dues persones comparen els resultats verificats del dia amb una invitació i classificació privada. Realtime, sistema d'amics i tornejos pendents. |
 | PWA | Parcialment implementada | Manifest i reobertura offline verificada amb Snake. Compatibilitat d'instal·lació en dispositius físics pendent. |
+| Rendiment mòbil | Millorat i provat al núvol | LCP medià de 2,80 s a 2,66 s i CLS de 0,15715 a 0,00054. El llindar d'LCP de 2,5 s continua pendent. [Mesura](https://github.com/jcollAI/web-jocs/actions/runs/46255669299) |
 | SEO | Parcialment implementat | Pàgines de joc amb canonical/hreflang condicionals, sitemap, robots, Open Graph, breadcrumbs, guies i protecció de previsualització. Search Console i mètriques de camp pendents. |
 | AdSense i analítica | Parcialment implementats | Etiqueta de verificació i ads.txt condicionals. CMP certificada, GA4, càrrega d'anuncis, H5 i aprovació de Google pendents. |
 | Idiomes addicionals i administració editorial | Pendents | Català, francès, alemany i portuguès. Editor de preguntes, jocs i traduccions. |
