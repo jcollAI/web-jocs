@@ -23,6 +23,8 @@ Lighthouse 13.6.0 en mode mòbil sobre la portada local amb el build final va do
 
 ## Repetir les comprovacions
 
+El flux `Verify` executa les proves de joc amb el build de convidat. Després inicia Supabase CLI amb PostgreSQL, Auth, PostgREST i Mailpit al mateix runner, aplica les migracions i executa les proves `@connected` amb un segon build. El procés utilitza les credencials de la instància de proves i l'elimina en acabar. [GitHub Actions](https://github.com/jcollAI/web-jocs/actions/workflows/verify.yml)
+
 ```sh
 npm ci
 npm run typecheck
