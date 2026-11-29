@@ -114,8 +114,8 @@ for(const game of games){
   });
 }
 
-test('daily game is deterministic and saves score, streak and share text on this device',async({page, context})=>{
-  await context.grantPermissions(['clipboard-read','clipboard-write']);
+test('daily game is deterministic and saves score, streak and share text on this device',async({page,context,browserName})=>{
+  if(browserName==='chromium')await context.grantPermissions(['clipboard-read','clipboard-write']);
   await page.clock.setFixedTime(new Date('2026-11-29T13:10:00Z'));
   const day=dayNumber('2026-11-29');
   const list=questions('flag-master',random(day),5,day);
@@ -133,8 +133,16 @@ test('daily game is deterministic and saves score, streak and share text on this
   }
   await expect(page.locator('.result-number')).toHaveText('500');
   await page.getByRole('button',{name:'Share result'}).click();
-  await expect(page.getByRole('status')).toHaveText('Result copied.');
-  expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('Flag Sprint · 2026-11-29 · 500 pts');
+  const summary='Flag Sprint · 2026-11-29 · 500 pts';
+  const copied=page.getByText('Result copied.',{exact:true});
+  const manualCopy=page.getByRole('textbox',{name:'Copy your result'});
+  if(browserName==='chromium'){
+    await expect(copied).toBeVisible();
+    expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain(summary);
+  }else{
+    await expect(copied.or(manualCopy)).toBeVisible();
+    if(await manualCopy.isVisible())await expect(manualCopy).toHaveValue(new RegExp(summary));
+  }
   await page.getByRole('link',{name:'See your stats'}).click();
   await expect(page.getByText('500 pts').first()).toBeVisible();
   await page.getByRole('link',{name:'Daily challenges',exact:true}).click();
@@ -174,7 +182,8 @@ test('guest navigation, preferences, search and accessibility',async({page})=>{
   expect(failed.filter((url)=>!url.includes('favicon'))).toEqual([]);
 });
 
-test('mobile navigation and touch controls stay visible and fit the viewport',async({browser,baseURL})=>{
+test('mobile navigation and touch controls stay visible and fit the viewport',async({browser,browserName,baseURL})=>{
+  test.skip(browserName==='firefox','Firefox does not support mobile device emulation.');
   const phone=await browser.newContext({...devices['iPhone 13'],baseURL});
   try{
     const page=await phone.newPage();
