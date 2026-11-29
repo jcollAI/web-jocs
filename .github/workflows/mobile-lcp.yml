@@ -79,7 +79,7 @@ jobs:
           import { chromium } from 'playwright';
           const browser = await chromium.launch();
           try {
-            for (const [width, height, locale] of [[320, 700, 'en'], [390, 844, 'es'], [768, 1024, 'es'], [1280, 900, 'en']]) {
+            for (const [width, height, locale] of [[320, 700, 'en'], [320, 700, 'es'], [390, 844, 'es'], [412, 823, 'en'], [768, 1024, 'es'], [1280, 900, 'en']]) {
               const page = await browser.newPage({ viewport: { width, height } });
               const url = new URL('/' + locale, process.env.HOME_URL);
               const heroRequests = [];
@@ -103,10 +103,14 @@ jobs:
                   .slice(0, 8),
               }));
               const font = await page.locator('#hero-title').evaluate((node) => getComputedStyle(node).fontFamily);
-              if (!title || !box || box.width < 220 || errors.length || heroRequests.length !== 1) {
+              if (!title || !box || box.width < 220 || errors.length || heroRequests.length !== 1 || (process.env.BUILD_LABEL === 'candidate' && layout.scrollWidth > layout.width)) {
                 throw new Error(JSON.stringify({ title, box, layout, errors, heroRequests }));
               }
               console.log(JSON.stringify({ build: process.env.BUILD_LABEL, width, locale, title, box, font, layout, heroRequests: heroRequests.length }));
+              if (width === 320 && locale === 'en') {
+                const screenshot = await page.locator('.topbar').screenshot({ type: 'jpeg', quality: 70 });
+                console.log('TOPBAR_PREVIEW_' + process.env.BUILD_LABEL + '=' + screenshot.toString('base64'));
+              }
               if (width === 390) {
                 const screenshot = await page.locator('.hero').screenshot({ type: 'jpeg', quality: 63 });
                 console.log('HERO_PREVIEW_' + process.env.BUILD_LABEL + '=' + screenshot.toString('base64'));

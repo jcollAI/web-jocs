@@ -24,7 +24,7 @@ export default async function Home({ params }: Props) {
   const featured = featuredIds.map((id) => gameById(id)!);
   return <>
     <div className="welcome"><h1>{t('The daily arcade.','Tu arcade diario.')}</h1>
-      <p>{t('Play free games and take on a new challenge every day.','Juega gratis y ponte a prueba con un reto nuevo cada día.')}</p>
+      <p>{t('Free games and a new challenge every day.','Juegos gratis y un reto nuevo cada día.')}</p>
     </div>
     <section className="hero" aria-labelledby="hero-title">
       <Image

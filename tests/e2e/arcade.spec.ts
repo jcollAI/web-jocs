@@ -191,7 +191,14 @@ test('mobile navigation and touch controls stay visible and fit the viewport',as
   const phone=await browser.newContext({...devices['iPhone 13'],baseURL});
   try{
     const page=await phone.newPage();
+    await page.setViewportSize({width:320,height:720});
     await page.goto('/es');
+    await page.evaluate(() => document.fonts.ready);
+    const fits=await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    expect(fits).toBe(true);
+    await expect(page.getByRole('link',{name:'Cuenta',exact:true})).toBeInViewport({ratio:1});
+    await expect(page.getByRole('textbox',{name:'Buscar juegos'})).toBeInViewport({ratio:1});
+    await page.setViewportSize(devices['iPhone 13'].viewport);
     await expect(page.getByRole('link',{name:'Cuenta',exact:true})).toBeVisible();
     await expect(page.getByRole('navigation',{name:'Navegación móvil'})).toBeVisible();
     await page.getByRole('navigation',{name:'Navegación móvil'}).getByRole('link',{name:'Retos'}).tap();
