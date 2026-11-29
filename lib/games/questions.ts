@@ -20,7 +20,7 @@ const noaa = 'https://oceanservice.noaa.gov/facts/';
 const earth = 'https://www.naturalearthdata.com/about/terms-of-use/';
 const wb = 'https://data.worldbank.org/indicator/SP.POP.TOTL';
 const fifa = 'https://www.fifa.com/en/tournaments/mens/worldcup';
-const info = 'https://www.cia.gov/the-world-factbook/field/capital/';
+const info = 'https://unstats.un.org/unsd/demographic-social/products/dyb/dyb_2025/';
 const music = 'https://www.britannica.com/art/keyboard-instrument';
 const chemistry = 'https://iupac.org/what-we-do/periodic-table-of-elements/';
 
