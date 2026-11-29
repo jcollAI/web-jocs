@@ -1,0 +1,41 @@
+# Verificació al núvol
+
+Proves executades el 29 de novembre de 2026 sobre Linux amb Node 24, Chromium i una base de dades de proves separada.
+
+| Comprovació | Resultat |
+| --- | --- |
+| TypeScript estricte i ESLint | Passats. |
+| Build Next.js de producció | Passat. Portada i 72 rutes de jocs i categories prerenderitzades en EN i ES. |
+| Proves de lògica i integració PostgreSQL | 15 passades. Inclouen una mostra de 120 sudokus amb solució única, validació del catàleg, rotació UTC, paraules, mecàniques d'arcade, RLS i canònics recíprocs. |
+| Playwright en Chromium | 39 passades en la comprovació completa. Inclou els 30 jocs, un repte diari complet, el mode infinit de futbol, favorits, llengua, preferències, compartició i Snake offline. |
+| Navegació mòbil i accessibilitat | Viewport i controls tàctils emulats a Playwright i revisió visual ràpida en mode fosc. Axe sense incidències als criteris comprovats a la portada d'escriptori. |
+| Comptes i moderació | Proves amb Supabase Auth real, PostgreSQL i PostgREST a Docker. Mailpit captura correu de confirmació i recuperació. Playwright valida accés, importació, puntuació classificada, exportació, eliminació i moderació auditada. |
+| Duels | Dos participants autenticats, actualització de sala i rebuig d'accés o entrada d'un tercer. |
+| Dependències | L'auditoria npm va retornar zero vulnerabilitats conegudes, tant per al conjunt complet com per a producció. |
+| Exportació privada | El build estàtic s'ha provat a part amb Playwright. La previsualització a Codex Sites ha confirmat un desplegament privat i retorna HTTP 401 sense sessió. |
+| SEO de previsualització | Robots, noindex, manifest, icones i 404 comprovats. La ruta ads.txt retorna 404 quan la verificació està desactivada. |
+| Firefox i WebKit | Les execucions no s'han pogut completar. Firefox no ha pogut obrir un perfil de prova. WebKit requereix biblioteques del sistema absents en aquesta màquina. |
+| Dispositius i navegadors físics | Pendents iOS, Android, macOS, Windows, Safari i Edge amb dispositius reals. |
+
+## Rendiment de laboratori
+
+Lighthouse 13.6.0 en mode mòbil sobre la portada local amb el build final va donar **94/100 de rendiment**, **100/100 d’accessibilitat** i **100/100 de bones pràctiques**. LCP **3,0 s**, CLS **0,0004** i TBT **60 ms**. El LCP d’aquesta passada supera l’objectiu de 2,5 s. L’auditoria de l’enllaç de compte mòbil passa després de la correcció. La indexació desactivada redueix el resultat SEO de la previsualització. Són mesures de laboratori. Queden pendents l’INP i els altres indicadors de camp.
+
+## Repetir les comprovacions
+
+```sh
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+npm audit --omit=dev
+```
+
+Amb la base de proves configurada en una altra sessió, defineix `KIVORRA_CONNECTED_E2E=true`, `KIVORRA_MAILPIT_URL` i les variables Supabase. Les proves connectades creen comptes de prova en aquella instància. El correu queda a la safata de proves. Consulta [DEPLOYMENT.md](DEPLOYMENT.md) abans de connectar cap credencial.
+
+## Pendents de prova
+
+Desplegament connectat i recuperació amb correu real, OAuth de Google, flux amb CMP certificada, publicitat aprovada, tots els idiomes, càrrega en volum i recuperació de còpies. No s'han simulat impressions, clics publicitaris ni dades de trànsit.

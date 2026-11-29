@@ -1,6 +1,6 @@
 # Kivorra Arcade
 
-Project checkout and its external resources are dedicated to this project. Use the cloud workspace and Cloud Browser for manual QA. Read PROGRESS.md and TASKS.md before making changes in a new session.
+Project checkout and its external resources are dedicated to this project. Use the cloud workspace and Cloud Browser for manual QA. Read REPORT.md, PROGRESS.md and TASKS.md before making changes in a new session. Keep main as the connected product and site-preview as the guest export. DEPLOYMENT.md explains how to restore both from the Git bundle.
 
 Use npm with the lockfile and Node 22 or later. Verify changes with real checks and maintain TESTING.md. Keep player-facing copy localized, keep registration optional, and keep guest results out of server-verified rankings. Add games through the typed catalog and keep licenses and sources current.
 
