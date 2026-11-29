@@ -1,0 +1,78 @@
+name: Mobile Lighthouse
+on:
+  push:
+    branches: [codex/mobile-lcp]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      ENABLE_INDEXING: 'false'
+      BASELINE_SHA: 4c931034fb44747769ef208f6a67445e79e74736
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm install --prefix "$RUNNER_TEMP/lighthouse" --no-audit --no-fund --no-package-lock lighthouse@13.6.0
+      - name: Inspect the installed Next.js image guide
+        run: |
+          rg -n -A 35 -i '^### (sizes|preload|priority|unoptimized)$' node_modules/next/dist/docs/01-app/03-api-reference/02-components/image.mdx
+      - name: Measure the mobile home page
+        shell: bash
+        run: |
+          export CHROME_PATH="$(node -p "require('playwright').chromium.executablePath()")"
+          "$CHROME_PATH" --version
+          lighthouse="$RUNNER_TEMP/lighthouse/node_modules/.bin/lighthouse"
+
+          measure() (
+            label="$1"
+            directory="$2"
+            cd "$directory"
+            npm run build
+            node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3100 > "$RUNNER_TEMP/$label.log" 2>&1 &
+            server_pid=$!
+            trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+            url=http://127.0.0.1:3100/en
+            if ! curl --retry 25 --retry-connrefused --retry-delay 1 --fail --silent "$url" >/dev/null; then
+              cat "$RUNNER_TEMP/$label.log"
+              exit 1
+            fi
+            for run in 1 2 3; do
+              report="$RUNNER_TEMP/$label-$run.json"
+              "$lighthouse" "$url" --chrome-flags='--headless --no-sandbox --disable-dev-shm-usage' \
+                --only-categories=performance,accessibility,best-practices --output=json --output-path="$report" --quiet
+              jq -ec --arg build "$label" --arg run "$run" '{
+                build: $build, run: ($run|tonumber), version: .lighthouseVersion,
+                screen: .configSettings.screenEmulation, throttle: .configSettings.throttling,
+                LCP: .audits["largest-contentful-paint"].numericValue,
+                TBT: .audits["total-blocking-time"].numericValue,
+                CLS: .audits["cumulative-layout-shift"].numericValue,
+                performance: .categories.performance.score, accessibility: .categories.accessibility.score,
+                bestPractices: .categories["best-practices"].score,
+                lcpDetails: .audits["lcp-breakdown-insight"].details.items,
+                lcpDiscovery: .audits["lcp-discovery-insight"].details.items,
+                resources: [.audits["network-requests"].details.items[] |
+                  select(.url|test("hero|woff2"))|{url, transferSize, resourceSize}]
+              } | select(.LCP != null)' "$report" | tee -a "$RUNNER_TEMP/mobile-metrics.jsonl"
+            done
+          )
+
+          if git diff --quiet "$BASELINE_SHA" HEAD -- app components public; then
+            measure baseline "$GITHUB_WORKSPACE"
+          else
+            baseline_dir="$RUNNER_TEMP/baseline"
+            git worktree add --detach "$baseline_dir" "$BASELINE_SHA"
+            (cd "$baseline_dir" && npm ci)
+            measure baseline "$baseline_dir"
+            measure candidate "$GITHUB_WORKSPACE"
+          fi
+          jq -s 'group_by(.build)|map({build:.[0].build,LCPs:map(.LCP),medianLCP:(map(.LCP)|sort|.[1]),scores:map(.performance),TBTs:map(.TBT),CLSs:map(.CLS)})' "$RUNNER_TEMP/mobile-metrics.jsonl"
