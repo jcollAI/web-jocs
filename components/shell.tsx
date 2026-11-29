@@ -104,7 +104,7 @@ export function Shell({ locale, children }: { locale: Locale; children: React.Re
             onClick={() => updateArcade((previous) => ({ ...previous, theme: previous.theme === 'dark' ? 'light' : 'dark' }))}>
             {state.theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}
           </button>
-          <Link className="top-profile" href={pagePath(locale,'account')}><CircleUserRound size={19}/><span>{t('Account','Cuenta')}</span></Link>
+          <Link className="top-profile" href={pagePath(locale,'account')} aria-label={t('Account','Cuenta')}><CircleUserRound size={19}/><span>{t('Account','Cuenta')}</span></Link>
         </div>
       </header>
       <main id="content" className="main-content">{children}</main>
