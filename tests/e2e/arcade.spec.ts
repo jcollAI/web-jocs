@@ -149,15 +149,13 @@ test('daily game is deterministic and saves score, streak and share text on this
   await expect(page.getByText('Played today')).toBeVisible();
 });
 
-test('guest navigation, preferences, search and accessibility',async({page})=>{
+test('guest navigation, preferences and search',async({page})=>{
   const errors:string[]=[];
   const failed:string[]=[];
   page.on('pageerror',(error)=>errors.push(error.message));
   page.on('response',(response)=>{if(response.status()>=400)failed.push(response.url()+' '+response.status());});
   await page.goto('/en');
   await expect(page.getByRole('heading',{name:'The daily arcade.'})).toBeVisible();
-  const audit=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
-  expect(audit.violations.map(({id,nodes})=>({id,targets:nodes.map((node)=>node.target)}))).toEqual([]);
   await page.getByRole('button',{name:'Add to favorites · Lexicon Five'}).click();
   await page.getByRole('link',{name:'Favorites',exact:true}).click();
   await expect(page).toHaveURL(/favorites$/);
@@ -180,6 +178,12 @@ test('guest navigation, preferences, search and accessibility',async({page})=>{
   await expect(page.getByRole('status')).toHaveText('Preferencias guardadas en este dispositivo.');
   expect(errors).toEqual([]);
   expect(failed.filter((url)=>!url.includes('favicon'))).toEqual([]);
+});
+
+test('the home page passes automated accessibility checks',async({page})=>{
+  await page.goto('/en');
+  const audit=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+  expect(audit.violations.map(({id,nodes})=>({id,targets:nodes.map((node)=>node.target)}))).toEqual([]);
 });
 
 test('mobile navigation and touch controls stay visible and fit the viewport',async({browser,browserName,baseURL})=>{
