@@ -6,6 +6,9 @@ import { brand, indexable, productionOrigin } from '@/lib/brand';
 import { isLocale } from '@/lib/i18n';
 import { notFound } from 'next/navigation';
 import { Shell } from '@/components/shell';
+import { verifiedPublisher } from '@/lib/server/adsense';
+
+const publisher=verifiedPublisher();
 
 export const metadata: Metadata = {
   ...(productionOrigin ? { metadataBase: new URL(productionOrigin) } : {}),
@@ -14,6 +17,7 @@ export const metadata: Metadata = {
   robots: { index: indexable, follow: indexable },
   icons: { icon: '/icons/mark.svg', apple: '/icons/icon-192.png' },
   manifest: '/manifest.webmanifest',
+  ...(publisher?{other:{'google-adsense-account':publisher}}:{}),
 };
 
 export default async function RootLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {

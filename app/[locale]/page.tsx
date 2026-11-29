@@ -37,7 +37,7 @@ export default async function Home({ params }: Props) {
       </div>
     </section>
     <section className="home-section">
-      <div className="section-head"><div><h2><Sparkles size={23} aria-hidden="true"/>{t('Featured games','Juegos destacados')}</h2><p>{t('Handpicked by the Kivorra team','Selección del equipo de Kivorra')}</p></div>
+      <div className="section-head"><div><h2><Sparkles size={23} aria-hidden="true"/>{t('Featured games','Juegos destacados')}</h2><p>{t('Handpicked by the ','Selección del equipo de ')+brand.name+t(' team','')}</p></div>
         <Link className="text-link" href={pagePath(locale,'games')}>{t('View all games','Ver todos los juegos')}<ArrowRight size={17}/></Link>
       </div>
       <GameGrid entries={featured} locale={locale} feature/>

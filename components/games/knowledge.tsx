@@ -50,16 +50,18 @@ export function Quiz(run: RunProps) {
   </div>;
 }
 
-export function WrittenGame({ game, locale, seed, day, difficulty, onFinish }: RunProps) {
+export function WrittenGame({ game, locale, seed, day, difficulty, endless, onFinish }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
-  const list = useMemo(() => written(game.id,random(seed),roundsByDifficulty[difficulty],day),[game.id,seed,difficulty,day]);
   const [index,setIndex] = useState(0);
   const [value,setValue] = useState('');
   const [hints,setHints] = useState(0);
   const [feedback,setFeedback] = useState<'none'|'correct'|'miss'|'skipped'>('none');
   const [tries,setTries] = useState(0);
   const [score,setScore] = useState(0);
-  const question = list[index];
+  const size=endless?footballers.length:roundsByDifficulty[difficulty];
+  const cycle=Math.floor(index/size);
+  const list=useMemo(()=>written(game.id,random(seed+cycle),size,day),[game.id,seed,cycle,size,day]);
+  const question=list[index%size];
   const closed = feedback==='correct' || feedback==='skipped';
   function submit() {
     if (!value.trim() || closed) return;
@@ -75,11 +77,11 @@ export function WrittenGame({ game, locale, seed, day, difficulty, onFinish }: R
     }
   }
   function next() {
-    if (index+1 === list.length) onFinish(score);
+    if (!endless&&index+1 === list.length) onFinish(score);
     else { setIndex(index+1); setValue(''); setHints(0); setFeedback('none'); setTries(0); }
   }
   return <div className="exercise">
-    <span className="counter">{t('Round','Ronda')} {index+1} / {list.length} · {score} pts</span>
+    <span className="counter">{t('Round','Ronda')} {index+1}{!endless&&' / '+list.length} · {score} pts</span>
     <h2>{t(game.category==='sports' ? 'Name the footballer' : 'Name the film',game.category==='sports' ? 'Identifica al futbolista' : 'Identifica la película')}</h2>
     <p>{question.prompt[locale]}</p>
     {hints > 0 && <ol className="link-list">{question.hints.slice(0,hints).map((hint,index)=><li key={index}><Lightbulb size={14} style={{display:'inline'}}/> {hint[locale]}</li>)}</ol>}
@@ -91,8 +93,9 @@ export function WrittenGame({ game, locale, seed, day, difficulty, onFinish }: R
     </form>}
     <p aria-live="polite" className="feedback">{feedback==='miss' ? t('Try another answer. Attempts left: ','Prueba otra respuesta. Intentos restantes: ')+(3-tries) :
       closed ? question.answer[locale] : ''}</p>
+    {endless&&<div><button className="btn secondary" type="button" onClick={()=>onFinish(score)}>{t('End run','Terminar partida')}</button></div>}
     {closed && <div className="row">
-      <button className="btn primary" type="button" onClick={next}>{index+1===list.length ? t('See results','Ver resultados') : t('Next round','Siguiente ronda')}<ChevronRight size={18}/></button>
+      <button className="btn primary" type="button" onClick={next}>{!endless&&index+1===list.length ? t('See results','Ver resultados') : t('Next round','Siguiente ronda')}<ChevronRight size={18}/></button>
       <a className="text-link" href={question.source} target="_blank" rel="noreferrer">{t('Source','Fuente')}</a>
     </div>}
   </div>;

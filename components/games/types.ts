@@ -7,6 +7,7 @@ export type RunProps = {
   game: Game;
   seed: number;
   day?: number;
+  endless?: boolean;
   difficulty: Difficulty;
   paused: boolean;
   onFinish: (score: number, summary?: string) => void;

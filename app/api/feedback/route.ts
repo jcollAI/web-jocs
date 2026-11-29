@@ -13,7 +13,8 @@ export async function POST(request:NextRequest){
   const db=privilegedClient();
   if(!db)return apiResult({error:'unavailable'},503);
   const identity=await currentUser();
-  const visitor=identity?.user.id??request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim()??'guest';
+  const forwarded=process.env.VERCEL==='1'?request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim():undefined;
+  const visitor=identity?.user.id??forwarded??'guest';
   const fingerprint=createHmac('sha256',process.env.COMPETITION_SECRET!).update(visitor.slice(0,100)).digest('hex');
   const {data:sent,error}=await db.rpc('submit_feedback',{p_owner:identity?.user.id??null,p_fingerprint:fingerprint,p_game:data.game??null,p_body:data.body});
   if(error)return apiResult({error:'unavailable'},503);

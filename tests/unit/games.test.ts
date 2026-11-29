@@ -7,7 +7,7 @@ import { clubs, footballers, type ClubId } from '../../lib/games/football';
 import { countSudokuSolutions, dropTile, makeSudoku, makeWordSearch, slidingStart } from '../../lib/games/puzzles';
 import { comparisons, questions, written } from '../../lib/games/questions';
 import { dayNumber, nextReset, random, utcDate } from '../../lib/games/random';
-import { answerWords, crosswords, dictionaries, forges, wordFeedback, wordTrails } from '../../lib/games/word-data';
+import { answerWords, crosswords, dictionaries, forges, normalizeWord, wordFeedback, wordTrails } from '../../lib/games/word-data';
 import { streaks, type Result } from '../../lib/storage';
 import { locales } from '../../lib/i18n';
 
@@ -71,6 +71,8 @@ test('each 3×3 Football Grid can be solved without repeating a player',()=>{
 test('the five-letter feedback consumes repeated characters once',()=>{
   assert.deepEqual(wordFeedback('apple','alley'),['right','near','absent','near','absent']);
   assert.deepEqual(wordFeedback('llama','llana'),['right','right','right','absent','right']);
+  assert.equal(normalizeWord('ARAÑA','es'),'araña');
+  assert.notEqual(normalizeWord('araña','es'),normalizeWord('arana','es'));
   for(const locale of locales)assert.ok(answerWords(locale,true).length>=25);
 });
 test('localized crosswords intersect and all letter-forge seeds admit the maximum target',()=>{

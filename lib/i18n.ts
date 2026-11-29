@@ -23,6 +23,7 @@ const sections = {
   contact: bilingual('contact', 'contacto'),
   account: bilingual('account', 'cuenta'),
   admin: bilingual('admin', 'administracion'),
+  duels: bilingual('duels','duelos'),
 } as const;
 
 export type Section = keyof typeof sections;

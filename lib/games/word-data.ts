@@ -1,5 +1,9 @@
 import { bilingual as b, type Locale, type Text } from '../i18n';
-import { normalize } from './random';
+
+export function normalizeWord(value:string,locale:Locale){
+  return Array.from(value.trim().toLowerCase().normalize('NFC'),(letter)=>
+    locale==='es'&&letter==='ñ' ? letter : letter.normalize('NFD').replace(/\p{M}/gu,'')).join('');
+}
 
 const animals: Text = b('Animals','Animales');
 const plants: Text = b('Plants & food','Plantas y comida');
@@ -14,7 +18,7 @@ const lexicon = {
     [objects, 'chair table clock glass brush crate plate flute drum lamp window lantern'],
   ],
   es: [
-    [animals, 'tigre cebra ratón oveja perro mosca pulpo cisne cabra burro lince foca rana delfín tortuga'],
+    [animals, 'tigre cebra ratón oveja perro mosca pulpo cisne cabra burro lince foca rana delfín tortuga araña'],
     [plants, 'mango limón melón cebolla ciruela pera uva oliva trigo laurel menta nabo fresa moras'],
     [nature, 'nubes playa nieve selva monte valle rocas arena fuego costa campo clima cielo lluvia viento'],
     [objects, 'silla reloj flota tabla plato freno rueda libro cable guion vaso cuerda espejo'],
@@ -27,10 +31,10 @@ const additional = {
 };
 
 export const answerWords = (locale: Locale, fiveLetters = false) => lexicon[locale].flatMap(([category, words]) =>
-  words.split(' ').filter((word) => !fiveLetters || normalize(word).length === 5).map((word) => ({ word, category })));
+  words.split(' ').filter((word) => !fiveLetters || normalizeWord(word,locale).length === 5).map((word) => ({ word, category })));
 
 export const dictionaries = Object.fromEntries((['en','es'] as const).map((locale) => [
-  locale, new Set([...answerWords(locale).map(({word})=>word), ...additional[locale].split(' ')].map(normalize)),
+  locale, new Set([...answerWords(locale).map(({word})=>word), ...additional[locale].split(' ')].map((word)=>normalizeWord(word,locale))),
 ])) as Record<Locale,Set<string>>;
 
 export const wordTrails = {

@@ -67,7 +67,8 @@ export function DailyClock({ locale }: { locale: Locale }) {
   const hours = Math.floor(remaining / 3600).toString().padStart(2,'0');
   const minutes = (Math.floor(remaining / 60) % 60).toString().padStart(2,'0');
   const seconds = (remaining % 60).toString().padStart(2,'0');
-  return <span className="daily-clock"><Clock3 size={14} aria-hidden="true"/>
+  const resetTime=time ? new Intl.DateTimeFormat(locale,{hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(nextReset(time)) : undefined;
+  return <span className="daily-clock" title={resetTime}><Clock3 size={14} aria-hidden="true"/>
     {say(locale,'Resets in','Se renueva en')} <b>{time ? [hours, minutes, seconds].join(':') : '—:—:—'}</b>
   </span>;
 }

@@ -43,7 +43,9 @@ for(const game of games){
       await expect(stage.locator('.option:visible').last()).toContainText('1.');
     }
     if(engine==='sudoku'){
-      const first=stage.locator('.sudoku-grid button').filter({hasText:/^$/}).first();
+      const empty=stage.locator('.sudoku-grid button').filter({hasText:/^$/}).first();
+      const position=(await empty.getAttribute('aria-label'))!.split(' · ')[0];
+      const first=stage.getByRole('button',{name:position,exact:false});
       await first.click();
       await first.press('9');
       await expect(first).toContainText('9');
@@ -150,6 +152,7 @@ test('guest navigation, preferences, search and accessibility',async({page})=>{
   expect(audit.violations.map(({id,nodes})=>({id,targets:nodes.map((node)=>node.target)}))).toEqual([]);
   await page.getByRole('button',{name:'Add to favorites · Lexicon Five'}).click();
   await page.getByRole('link',{name:'Favorites',exact:true}).click();
+  await expect(page).toHaveURL(/favorites$/);
   await expect(page.getByRole('heading',{name:'Lexicon Five'})).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading',{name:'Lexicon Five'})).toBeVisible();
@@ -176,6 +179,7 @@ test('mobile navigation and touch controls stay visible and fit the viewport',as
   try{
     const page=await phone.newPage();
     await page.goto('/es');
+    await expect(page.getByRole('link',{name:'Cuenta',exact:true})).toBeVisible();
     await expect(page.getByRole('navigation',{name:'Navegación móvil'})).toBeVisible();
     await page.getByRole('navigation',{name:'Navegación móvil'}).getByRole('link',{name:'Retos'}).tap();
     for(const item of challenges)await expect(page.getByRole('link',{name:new RegExp(item.title.es)}).last()).toBeVisible();
@@ -206,4 +210,35 @@ test('preview SEO, manifest, all playable links and disabled external tracking',
     const target=await card.getAttribute('href');
     expect(target?.startsWith('/en/games/')).toBe(true);
   }
+});
+
+test('previously loaded Snake opens and plays offline',async({page,context})=>{
+  await page.goto('/en');
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  await page.goto('/en/games/snake');
+  await page.getByRole('button',{name:'Start game'}).click();
+  await expect(page.locator('.snake-head')).toHaveCount(1);
+  await expect.poll(()=>page.evaluate(async()=>{
+    const cache=await caches.open('kivorra-offline-v2');
+    return Boolean(await cache.match('/en/games/snake'));
+  })).toBe(true);
+  await context.setOffline(true);
+  try{
+    await page.reload();
+    await page.getByRole('button',{name:'Start game'}).click();
+    await expect(page.locator('.snake-head')).toHaveCount(1);
+  }finally{await context.setOffline(false);}
+});
+
+test('endless football advances beyond a short run and ends on demand',async({page})=>{
+  await page.goto('/en/games/football-journey?mode=endless');
+  await page.getByRole('button',{name:'Start game'}).click();
+  const stage=page.locator('.game-stage');
+  for(let round=0;round<8;round++){
+    await stage.getByRole('button',{name:'Reveal',exact:true}).click();
+    await stage.getByRole('button',{name:'Next round',exact:true}).click();
+  }
+  await expect(stage.locator('.counter')).toContainText('Round 9');
+  await stage.getByRole('button',{name:'End run',exact:true}).click();
+  await expect(stage.getByRole('heading',{name:'Run complete'})).toBeVisible();
 });

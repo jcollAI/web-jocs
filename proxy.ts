@@ -22,4 +22,4 @@ export async function proxy(request: NextRequest) {
   response.headers.set('Cache-Control','private, no-store');
   return response;
 }
-export const config={matcher:['/en/account','/es/cuenta','/en/profile','/es/perfil','/en/admin','/es/administracion','/api/competition','/api/account/:path*']};
+export const config={matcher:['/en/account','/es/cuenta','/en/profile','/es/perfil','/en/admin','/es/administracion','/api/competition','/api/duels','/api/account/:path*']};

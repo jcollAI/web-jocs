@@ -13,6 +13,7 @@ import { periodStart, rankedChallenges, rankPeriods, type RankPeriod, type Ranke
 import { CategoryList, DailyCards, DailyClock, GameGrid, PersonalStats, Preferences, Shelf } from '@/components/catalog-ui';
 import { AccountData, AccountForm, Feedback, ProfileForm, RankedSession } from '@/components/connected';
 import { EmptyState } from '@/components/shell';
+import { Duels } from '@/components/duels';
 
 type Props={params:Promise<{locale:string;section:string}>,searchParams:Promise<Record<string,string|string[]|undefined>>};
 const title=(key:Section,locale:Locale)=>({
@@ -21,7 +22,7 @@ const title=(key:Section,locale:Locale)=>({
   settings:['Settings','Ajustes'], about:['About '+brand.name,'Sobre '+brand.name], privacy:['Privacy','Privacidad'],
   cookies:['Cookies and local storage','Cookies y almacenamiento local'], terms:['Preview terms','Condiciones de la vista previa'],
   guides:['Game guides','Guías de juego'], contact:['Send feedback','Enviar comentarios'],
-  account:['Account','Cuenta'], admin:['Moderation','Moderación'],
+  account:['Account','Cuenta'], admin:['Moderation','Moderación'], duels:['Private duels','Duelos privados'],
 }[key][locale==='en'?0:1]);
 export async function generateMetadata({params}:Props) {
   const {locale,section}=await params;
@@ -29,7 +30,7 @@ export async function generateMetadata({params}:Props) {
   const key=sectionFromPath(locale,section);
   if(!key)return {};
   const data=seo(locale,title(key,locale),brand.description[locale],(lang)=>pagePath(lang,key));
-  return ['account','admin','settings','profile','favorites','rankings','contact','terms','privacy','cookies'].includes(key)?
+  return ['account','admin','settings','profile','favorites','rankings','contact','terms','privacy','cookies','duels'].includes(key)?
     {...data,robots:{index:false,follow:false}}:data;
 }
 const str=(value:string|string[]|undefined)=>typeof value==='string'?value:undefined;
@@ -72,6 +73,12 @@ export default async function SectionPage({params,searchParams}:Props){
     return <>{intro(t('Your practice stats on this device.','Tus estadísticas de práctica en este dispositivo.'))}<PersonalStats locale={locale}/>
       <div className="prose-panel"><Link className="btn secondary" href={pagePath(locale,'account')}>{identity?t('Manage account','Gestionar cuenta'):t('Play with an account','Jugar con una cuenta')}</Link></div></>;
   }
+  if(key==='duels'){
+    const invitation=str(query.code);
+    return <>{intro(t('Compare today’s verified scores in a room for two.','Compara las puntuaciones verificadas de hoy en una sala para dos.'))}
+      {privilegedConfigured()?<Duels locale={locale} invitation={invitation&&/^[A-Fa-f0-9]{16}$/.test(invitation)?invitation.toUpperCase():undefined}/>:
+        <EmptyState locale={locale} title={t('Private rooms are unavailable','Salas privadas no disponibles')} description={t('Play as a guest in the arcade.','Juega como invitado en el arcade.')}/>}</>;
+  }
   if(key==='rankings'){
     const selected=str(query.challenge);
     const challenge:RankedChallenge=selected==='football'?'football':'world';
@@ -92,7 +99,8 @@ export default async function SectionPage({params,searchParams}:Props){
             scores.length?<ol className="leaderboard-list">{scores.map((score,i)=><li key={score.username}><span>{i+1}</span><span>{score.username}</span><strong>{score.score} pts</strong></li>)}</ol>:
             <p style={{marginTop:12}}>{t('No published scores for this period yet.','Aún no hay puntuaciones públicas en este periodo.')}</p>}
         </section></>}
-      <RankedSession key={challenge} locale={locale} challenge={challenge} available={Boolean(db)}/></>;
+      <RankedSession key={challenge} locale={locale} challenge={challenge} available={Boolean(db)}/>
+      {db&&<div className="prose-panel"><Link href={pagePath(locale,'duels')} className="text-link">{t('Challenge a friend','Reta a un amigo')}<ArrowRight size={16}/></Link></div>}</>;
   }
   if(key==='account'){
     if(!authConfigured())return <>{intro()}<div className="prose-panel"><LockKeyhole size={23}/><p>{t('Account sign-in is unavailable in this guest preview. Favorites and practice records are saved locally.','El acceso a cuentas no está disponible en esta vista previa. Los favoritos y récords se guardan en este dispositivo.')}</p>
@@ -143,8 +151,8 @@ export default async function SectionPage({params,searchParams}:Props){
     </>;
   }
   const copy:Partial<Record<Section,[string,string]>>={
-    about:['Kivorra is a browser arcade with original short games and daily challenges. It covers football, geography, words, trivia, logic and arcade skills. The featured games are selected by the project team.',
-      'Kivorra es un arcade de navegador con juegos cortos originales y retos diarios. Incluye fútbol, geografía, palabras, cultura general, lógica y habilidad. El equipo del proyecto selecciona los juegos destacados.'],
+    about:[brand.name+' is a browser arcade with original short games and daily challenges. It covers football, geography, words, trivia, logic and arcade skills. The featured games are selected by the project team.',
+      brand.name+' es un arcade de navegador con juegos cortos originales y retos diarios. Incluye fútbol, geografía, palabras, cultura general, lógica y habilidad. El equipo del proyecto selecciona los juegos destacados.'],
     privacy:['Guest favorites, color preference and practice records are stored in your browser. If accounts are enabled, Supabase processes emails and session data. Optional public rankings show a username, avatar and verified score. This preview uses no advertising or analytics tags.',
       'Los favoritos, el tema y los récords de invitado se guardan en tu navegador. Si las cuentas están habilitadas, Supabase trata el correo y los datos de sesión. Las clasificaciones públicas opcionales muestran nombre, avatar y puntuación verificada. Esta vista previa no usa etiquetas publicitarias ni analíticas.'],
     cookies:['The preview uses browser storage for game progress and preferences. Signed-in accounts use essential session cookies. You can change local privacy preferences in Settings.',

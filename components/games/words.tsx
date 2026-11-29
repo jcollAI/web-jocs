@@ -3,9 +3,9 @@
 import { useMemo, useState } from 'react';
 import { Lightbulb } from 'lucide-react';
 import { say } from '@/lib/i18n';
-import { modulo, normalize } from '@/lib/games/random';
+import { modulo } from '@/lib/games/random';
 import { makeWordSearch, pathBetween } from '@/lib/games/puzzles';
-import { answerWords, crosswords, dictionaries, forges, wordFeedback, wordTrails } from '@/lib/games/word-data';
+import { answerWords, crosswords, dictionaries, forges, normalizeWord, wordFeedback, wordTrails } from '@/lib/games/word-data';
 import type { RunProps } from './types';
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -14,14 +14,14 @@ export function WordFive({ locale, seed, day, difficulty, onFinish }: RunProps) 
   const t = (en: string, es: string) => say(locale,en,es);
   const pool = answerWords(locale,true);
   const clue = pool[modulo(day??seed,pool.length)];
-  const answer = normalize(clue.word);
+  const answer = normalizeWord(clue.word,locale);
   const [guesses,setGuesses] = useState<string[]>([]);
   const [value,setValue] = useState('');
   const [message,setMessage] = useState('');
   const solved = guesses.at(-1)===answer;
   const closed = solved||guesses.length===6;
   function submit() {
-    const guess=normalize(value);
+    const guess=normalizeWord(value,locale);
     if(guess.length!==5||!/^\p{L}+$/u.test(guess)){
       setMessage(t('Enter five letters.','Escribe cinco letras.'));
       return;
@@ -63,7 +63,7 @@ export function Hangman({ locale, seed, difficulty, onFinish }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
   const pool=answerWords(locale).filter(({word})=>difficulty==='easy'?word.length<=5:difficulty==='hard'?word.length>=6:true);
   const clue=pool[modulo(seed,pool.length)];
-  const answer=normalize(clue.word).toUpperCase();
+  const answer=normalizeWord(clue.word,locale).toUpperCase();
   const [letters,setLetters]=useState<string[]>([]);
   const max=difficulty==='hard'?4:6;
   const errors=letters.filter((letter)=>!answer.includes(letter)).length;
@@ -76,7 +76,7 @@ export function Hangman({ locale, seed, difficulty, onFinish }: RunProps) {
     <div className="tile-grid" style={{gridTemplateColumns:'repeat('+answer.length+',1fr)'}}>
       {[...answer].map((letter,index)=><span key={index} className="tile">{letters.includes(letter)||done?clue.word[index].toUpperCase():'_'}</span>)}
     </div>
-    <div className="controls keyboard">{[...alphabet].map((letter)=><button key={letter} type="button" disabled={done||letters.includes(letter)}
+    <div className="controls keyboard">{[...(locale==='es' ? alphabet.slice(0,14)+'Ñ'+alphabet.slice(14) : alphabet)].map((letter)=><button key={letter} type="button" disabled={done||letters.includes(letter)}
       onClick={()=>setLetters([...letters,letter])}>{letter}</button>)}</div>
     {done&&<div><button className="btn primary" type="button" onClick={()=>onFinish(won?(max-errors)*100:0)}>{t('See results','Ver resultados')}</button></div>}
   </div>;
@@ -141,7 +141,7 @@ export function Crossword({ locale, seed, onFinish }: RunProps) {
     <div className="tile-grid cross-grid" style={{gridTemplateColumns:'repeat('+across.length+',1fr)'}}>{cells.map((letter,i)=>letter?
       <input key={i} className={'tile '+(solved?'right':'')} type="text" value={values[i]??''} autoComplete="off" maxLength={1}
         aria-label={t('Letter','Letra')+' '+(Math.floor(i/across.length)+1)+', '+(i%across.length+1)}
-        onChange={(event)=>setValues({...values,[i]:normalize(event.target.value).toUpperCase().slice(0,1)})} disabled={solved}/>:<span key={i}/>)}</div>
+        onChange={(event)=>setValues({...values,[i]:normalizeWord(event.target.value,locale).toUpperCase().slice(0,1)})} disabled={solved}/>:<span key={i}/>)}</div>
     <p role="status">{message}</p><div><button className="btn primary" type="button" onClick={solved?()=>onFinish(100):check}>
       {solved?t('See results','Ver resultados'):t('Check letters','Comprobar letras')}</button></div>
   </div>;
@@ -157,7 +157,7 @@ export function SevenLetters({ locale, seed, difficulty, onFinish }: RunProps) {
   const goal=difficulty==='easy'?4:difficulty==='hard'?10:7;
   const score=words.reduce((total,word)=>total+word.length*10+(new Set(word).size===7?50:0),0);
   function submit(){
-    const word=normalize(value).toUpperCase();
+    const word=normalizeWord(value,locale).toUpperCase();
     if(word.length<4||!word.includes(letters[0])||[...word].some((letter)=>!letters.includes(letter))){
       setMessage(t('Use at least four letters from the set, including the center letter.','Usa al menos cuatro letras del conjunto, incluida la central.'));
     }else if(!dictionaries[locale].has(word.toLowerCase()))setMessage(t('This word is outside the game dictionary.','La palabra no está en el diccionario del juego.'));

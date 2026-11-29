@@ -27,6 +27,7 @@ async function emailUrl(address:string, keyword:string) {
 }
 async function signIn(page:Page,email:string,pass:string) {
   await page.goto('/en/account');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await page.getByLabel('Email',{exact:true}).fill(email);
   await page.getByLabel('Password',{exact:true}).fill(pass);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
@@ -42,6 +43,8 @@ test('email registration, recovery, import, verified scores, export and deletion
   await page.getByRole('button',{name:'Add to favorites · Lexicon Five'}).click();
   await page.getByRole('link',{name:'Account',exact:true}).click();
   await page.getByRole('link',{name:'Create account',exact:true}).click();
+  await expect(page).toHaveURL(/mode=signup/);
+  await expect(page.getByRole('heading',{name:'Create account',exact:true})).toBeVisible();
   await page.getByLabel('Email',{exact:true}).fill(email);
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Create account',exact:true}).click();
@@ -49,7 +52,9 @@ test('email registration, recovery, import, verified scores, export and deletion
   await page.goto(await emailUrl(email,'confirm'));
   await expect(page.getByRole('button',{name:'Sign out'})).toBeVisible();
   await page.getByRole('button',{name:'Sign out'}).click();
+  await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
   await page.getByRole('link',{name:'Forgot password?'}).click();
+  await expect(page).toHaveURL(/mode=forgot/);
   await page.getByLabel('Email',{exact:true}).fill(email);
   await page.getByRole('button',{name:'Send recovery email'}).click();
   await expect(page.getByRole('status')).toContainText('recovery link');
@@ -59,8 +64,9 @@ test('email registration, recovery, import, verified scores, export and deletion
   await page.getByRole('button',{name:'Save new password'}).click();
   await expect(page.getByRole('button',{name:'Sign out'})).toBeVisible();
   await page.getByRole('button',{name:'Sign out'}).click();
+  await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
   await signIn(page,email,changed);
-  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Username',{exact:true}).fill(username);
   await page.getByLabel('Show my username',{exact:false}).check();
   await page.getByRole('button',{name:'Save profile'}).click();
   await expect(page.getByRole('status').filter({hasText:'Profile saved.'})).toBeVisible();
@@ -128,5 +134,42 @@ test('moderation is role-protected and records a decision @connected',async({pag
     expect(audit.data?.action).toBe('reviewed');
   }finally{
     await db.auth.admin.deleteUser(user.id);
+  }
+});
+
+test('two signed-in players can join a private duel and read only their room @connected',async({page,browser})=>{
+  test.skip(!enabled,'Requires a disposable local Supabase and Mailpit.');
+  const db=service();
+  const actors=[];
+  for(const prefix of ['host','guest','spectator']){
+    const email=credentials(prefix);
+    const {data,error}=await db.auth.admin.createUser({email,password,email_confirm:true});
+    expect(error?.message).toBeUndefined();
+    actors.push({email,id:data.user!.id});
+  }
+  const opponent=await browser.newPage({baseURL:app});
+  const other=await browser.newPage({baseURL:app});
+  try{
+    await signIn(page,actors[0].email,password);
+    await page.goto('/en/duels');
+    await page.getByRole('button',{name:'Create invite'}).click();
+    const room=page.locator('code');
+    await expect(room).toHaveText(/^[A-F0-9]{16}$/);
+    const code=(await room.textContent())!;
+    await signIn(other,actors[2].email,password);
+    const blocked=await other.request.post('/api/duels',{headers:{Origin:app},data:{action:'view',code}});
+    expect(blocked.status()).toBe(404);
+    await signIn(opponent,actors[1].email,password);
+    await opponent.goto('/en/duels?code='+code);
+    await expect(opponent.getByLabel('Room code')).toHaveValue(code);
+    await opponent.getByRole('button',{name:'Join room'}).click();
+    await expect(opponent.getByText('Two players joined',{exact:false})).toBeVisible();
+    await page.getByRole('button',{name:'Refresh scores'}).click();
+    await expect(page.getByText('Two players joined',{exact:false})).toBeVisible();
+    const full=await other.request.post('/api/duels',{headers:{Origin:app},data:{action:'join',code}});
+    expect(full.status()).toBe(404);
+  }finally{
+    await Promise.all([opponent.close(),other.close()]);
+    for(const actor of actors)await db.auth.admin.deleteUser(actor.id);
   }
 });

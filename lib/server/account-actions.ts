@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { isLocale, pagePath, say, type Locale } from '@/lib/i18n';
 import { gameById } from '@/lib/catalog';
+import { clearRecovery,validRecovery } from './recovery';
 import { appOrigin, currentUser, privilegedClient, userClient } from './supabase';
 
 export type FormMessage = { text: string; ok: boolean };
@@ -52,9 +53,14 @@ export async function accountAction(locale:Locale, _old:FormMessage, form:FormDa
   const identity=await currentUser();
   if(!identity)return result('Sign in first.','Inicia sesión primero.');
   if(kind.data==='reset'){
+    const {data:{session}}=await client.auth.getSession();
+    if(!session||!await validRecovery(identity.user.id,session.access_token)){
+      return result('Open a valid recovery email to change your password.','Abre un correo de recuperación válido para cambiar la contraseña.');
+    }
     if(!pass.success)return result('Use a password of 10 to 128 characters.','Usa una contraseña de 10 a 128 caracteres.');
     const {error}=await client.auth.updateUser({password:pass.data});
     if(error)return generic();
+    await clearRecovery();
     redirect(account);
   }
   if(kind.data==='profile'){
@@ -116,5 +122,6 @@ export async function signOut(locale:Locale){
   if(!isLocale(locale))redirect('/en');
   const client=await userClient();
   await client?.auth.signOut({scope:'local'});
+  await clearRecovery();
   redirect(pagePath(locale,'account'));
 }
