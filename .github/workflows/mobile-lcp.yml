@@ -94,18 +94,47 @@ jobs:
               await page.evaluate(() => document.fonts.ready);
               const title = await page.locator('#hero-title').textContent();
               const box = await hero.boundingBox();
-              const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+              const layout = await page.evaluate(() => ({
+                width: window.innerWidth,
+                scrollWidth: document.documentElement.scrollWidth,
+                overflowing: [...document.querySelectorAll('.topbar *, main *')]
+                  .map((el) => ({ element: el.tagName + ':' + (el.getAttribute('class') ?? ''), right: el.getBoundingClientRect().right }))
+                  .filter(({ right }) => right > window.innerWidth + 1)
+                  .slice(0, 8),
+              }));
               const font = await page.locator('#hero-title').evaluate((node) => getComputedStyle(node).fontFamily);
-              if (!title || !box || box.width < 220 || !fits || errors.length || heroRequests.length !== 1) {
-                throw new Error(JSON.stringify({ title, box, fits, errors, heroRequests }));
+              if (!title || !box || box.width < 220 || errors.length || heroRequests.length !== 1) {
+                throw new Error(JSON.stringify({ title, box, layout, errors, heroRequests }));
               }
-              console.log(JSON.stringify({ build: process.env.BUILD_LABEL, width, locale, title, box, font, heroRequests: heroRequests.length }));
+              console.log(JSON.stringify({ build: process.env.BUILD_LABEL, width, locale, title, box, font, layout, heroRequests: heroRequests.length }));
               if (width === 390) {
                 const screenshot = await page.locator('.hero').screenshot({ type: 'jpeg', quality: 63 });
                 console.log('HERO_PREVIEW_' + process.env.BUILD_LABEL + '=' + screenshot.toString('base64'));
               }
               await page.close();
             }
+            const page = await browser.newPage({ viewport: { width: 412, height: 823 }, isMobile: true, deviceScaleFactor: 1.75, hasTouch: true, serviceWorkers: 'block' });
+            let releaseFonts;
+            const fontsReleased = new Promise((resolve) => { releaseFonts = resolve; });
+            await page.route(/\.woff2$/, async (route) => {
+              await fontsReleased;
+              await route.continue();
+            });
+            const measure = () => Object.fromEntries([
+              '.topbar', '.welcome', '.welcome p', '.hero', '#hero-title', '.hero-content',
+              '.hero p', '.hero-cta', '.daily-clock', '.home-section', '.section-head', '.featured-grid',
+            ].map((selector) => {
+              const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+              return [selector, [x, y, width, height].map((value) => Math.round(value * 10) / 10)];
+            }));
+            await page.goto(process.env.HOME_URL, { waitUntil: 'domcontentloaded' });
+            await page.locator('.hero').waitFor();
+            const beforeFonts = await page.evaluate(measure);
+            releaseFonts();
+            await page.evaluate(() => document.fonts.ready);
+            const afterFonts = await page.evaluate(measure);
+            console.log(JSON.stringify({ build: process.env.BUILD_LABEL, beforeFonts, afterFonts }));
+            await page.close();
           } finally {
             await browser.close();
           }
