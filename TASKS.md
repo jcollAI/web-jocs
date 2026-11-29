@@ -2,7 +2,7 @@
 
 ## Implementades i verificades al núvol
 
-- [x] Git independent amb commits descriptius, lockfile i comprovacions per GitHub Actions.
+- [x] Historial de `main` i `site-preview` pujat a `jcollAI/web-jocs` amb lockfile i flux de verificació actiu. [GitHub Actions](https://github.com/jcollAI/web-jocs/actions/workflows/verify.yml)
 - [x] Trenta jocs de pràctica, sis categories, cinc reptes UTC, cerca i pressupost d'imatges.
 - [x] Progrés local amb favorits, resultats, ratxes i jocs recents. Disseny mòbil, anglès i castellà.
 - [x] RLS, validació server-side, rànquings de capitals i futbol, duels privats i moderació d'informes.
@@ -26,6 +26,5 @@
 
 ## Bloquejos externs i punt de continuació
 
-1. Comprova si `jcollAI/kivorra-arcade` existeix i és privat. Quan el propietari confirmi que l'aplicació de GitHub hi té accés, afegeix l'origen a la còpia Git, envia els commits i comprova les Actions.
-2. Provisiona una base aïllada quan es disposi d'una plaça gratuïta confirmada o d'una altra organització autoritzada. Evita tocar projectes existents. Aplica les dues migracions i prova Auth, RLS, rànquings i duels amb les URLs del desplegament.
-3. Connecta un proveïdor de previsualització gratuït amb execució de Next.js i Supabase. Conserva la previsualització privada de pràctica mentre es verifica la versió connectada. No promocionis la branca de proves.
+1. Provisiona una base aïllada quan es disposi d'una plaça gratuïta confirmada o d'una altra organització autoritzada. Evita tocar projectes existents. Aplica les dues migracions i prova Auth, RLS, rànquings i duels amb les URLs del desplegament.
+2. Connecta un proveïdor de previsualització gratuït amb execució de Next.js i Supabase. Conserva la previsualització privada de pràctica mentre es verifica la versió connectada. No promocionis la branca de proves.

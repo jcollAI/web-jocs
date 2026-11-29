@@ -4,7 +4,9 @@
 
 **Entorn connectat de proves.** Next.js i Supabase Auth, PostgREST i PostgreSQL han executat registre, verificació i recuperació de correu, accés, perfil, importació de favorits, puntuació validada, moderació i duels privats. En aquest entorn, Mailpit captura els correus de prova. No hi ha comptes reals de jugadors.
 
-**Serveis.** El connector de GitHub identifica el compte, però ha retornat HTTP 403 a l'intent de crear el repositori. El propietari ha indicat que avisarà quan el repositori privat estigui creat i accessible. Supabase ha denegat un tercer projecte gratuït. S'ha conservat un Git independent al núvol. Vercel no identifica el pla amb el connector. Netlify identifica un equip Free per a una alternativa posterior. Codex Sites allotja la previsualització convidada. La despesa addicional del torn és de 0 USD.
+**GitHub.** L'historial complet de `main` i `site-preview` s'ha pujat a `jcollAI/web-jocs`, amb la visibilitat pública que ha triat el propietari. GitHub Actions executa el flux `Verify` per a `main`. [Repositori](https://github.com/jcollAI/web-jocs) · [Execucions](https://github.com/jcollAI/web-jocs/actions/workflows/verify.yml)
+
+**Serveis.** Supabase ha denegat un tercer projecte gratuït. Vercel no identifica el pla amb el connector. Netlify identifica un equip Free per a una alternativa posterior. Codex Sites allotja la previsualització convidada. La despesa addicional és de 0 USD.
 
 **Producte i SEO.** El catàleg és editorial. S'ha habilitat navegació i cercador, mode clar i fosc, resultats, ratxes, favorits, compartició i PWA. Les URLs canòniques i hreflang de producció depenen d'un origen confirmat i de l'activació d'indexació. Per preparar AdSense hi ha una ruta ads.txt i una etiqueta de verificació opcionals. La revisió, la CMP, Analytics i qualsevol activació d'anuncis són pendents.
 

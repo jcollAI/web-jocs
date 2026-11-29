@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Previsualització | Implementada i verificada | [Kivorra a Codex Sites](https://kivorra-arcade-preview.joancoll2007.chatgpt.site). Accés privat amb ChatGPT. Catàleg convidat i cinc reptes diaris. |
 | Producció | Pendent d'autorització | Es reserva per al domini i la versió connectada que aprovi el titular. |
-| GitHub | Bloquejada per accés | Git local del núvol amb historial i GitHub Actions preparat. El connector de GitHub va denegar la creació del repositori privat amb HTTP 403. |
+| GitHub | Historial verificat al remot | Repositori públic amb `main`, `site-preview` i el flux `Verify`. [Repositori](https://github.com/jcollAI/web-jocs) · [GitHub Actions](https://github.com/jcollAI/web-jocs/actions/workflows/verify.yml) |
 | Supabase | Verificat a l'entorn de proves | Auth, PostgreSQL, PostgREST i Mailpit amb una base aïllada. Supabase ha denegat un tercer projecte gratuït allotjat. |
 | Vercel i Netlify | Connexions comprovades | Vercel s'ha utilitzat per consultar disponibilitat de dominis. Netlify identifica un equip en pla Free que pot allotjar una previsualització posterior. |
 | Cloud Browser | Verificat | Joc iniciat al núvol i porta d'accés del Site comprovada sense sessió. |
@@ -32,4 +32,4 @@
 
 La despesa addicional del torn és de **0 USD**. Els escenaris d'entre 10.000 i cinc milions de visites mensuals consten amb hipòtesis, transferència, peticions i usuaris actius amb compte. [Costos](COSTS.md)
 
-El primer pas és pujar l'historial quan GitHub permeti escriure al repositori privat. El següent és obtenir una base de dades aïllada gratuïta per allotjar la previsualització connectada, sense modificar altres projectes. Abans de producció calen nom i domini aprovats, dades del titular i autorització expressa. La revisió d'AdSense requereix una autorització posterior. [Tasques i bloquejos](TASKS.md) · [Desplegament](DEPLOYMENT.md) · [AdSense](ADSENSE-CHECKLIST.md)
+El primer pas per allotjar la previsualització connectada és obtenir una base de dades aïllada gratuïta. Els altres projectes queden fora d'aquest desplegament. Abans de producció calen nom i domini aprovats, dades del titular i autorització expressa. La revisió d'AdSense requereix una autorització posterior. [Tasques i bloquejos](TASKS.md) · [Desplegament](DEPLOYMENT.md) · [AdSense](ADSENSE-CHECKLIST.md)
