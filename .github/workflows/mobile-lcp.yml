@@ -21,11 +21,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - run: npm install --prefix "$RUNNER_TEMP/lighthouse" --no-audit --no-fund --no-package-lock lighthouse@13.6.0
       - name: Inspect the installed Next.js image guide
         run: |
-          rg -n -A 35 -i '^### (sizes|preload|priority|unoptimized)$' node_modules/next/dist/docs/01-app/03-api-reference/02-components/image.mdx
+          image_guide=$(find node_modules/next/dist/docs -iname 'image.mdx' -print -quit 2>/dev/null || true)
+          if [ -n "$image_guide" ]; then
+            grep -niEA 35 '^### .*sizes|^### .*preload|^### .*priority|^### .*unoptimized' "$image_guide" || true
+          else
+            echo 'The release did not bundle an image.mdx guide.'
+          fi
       - name: Measure the mobile home page
         shell: bash
         run: |
