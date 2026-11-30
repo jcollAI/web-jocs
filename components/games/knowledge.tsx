@@ -14,7 +14,7 @@ import paths from '@/lib/games/world-map.json';
 export function Quiz(run: RunProps) {
   const { game, locale, seed, day, difficulty, onFinish } = run;
   const t = (en: string, es: string) => say(locale,en,es);
-  const list = useMemo(() => questions(game.id,random(seed),roundsByDifficulty[difficulty],day),[game.id,seed,difficulty,day]);
+  const list = useMemo(() => questions(game.id,random(seed),roundsByDifficulty[difficulty],day,difficulty),[game.id,seed,difficulty,day]);
   const [index,setIndex] = useState(0);
   const [selected,setSelected] = useState<number>();
   const [score,setScore] = useState(0);
@@ -40,10 +40,11 @@ export function Quiz(run: RunProps) {
       return <button className={'option' + (right ? ' right' : wrong ? ' wrong' : '')} type="button" key={choiceIndex}
         hidden={removed === choiceIndex} onClick={() => answer(choiceIndex)} disabled={selected !== undefined}>{right && <Check size={17}/>} {wrong && <X size={17}/>} {choice[locale]}</button>;
     })}</div>
-    {game.id==='knowledge-battle' && lifeline === undefined && selected === undefined &&
+    {game.id==='knowledge-battle' && difficulty!=='hard' && lifeline === undefined && selected === undefined &&
       <div><button type="button" className="btn secondary" onClick={() => {setLifeline(index); setRemoved(question.choices.findIndex((_,i)=>i!==question.correct));}}><Lightbulb size={16}/>{t('Use lifeline','Usar comodín')}</button></div>}
     <div className="feedback" aria-live="polite">{selected !== undefined && <>
       <strong className={selected === question.correct ? 'success-text' : 'error-text'}>{selected === question.correct ? t('Correct','Correcto') : t('Incorrect','Incorrecto')}</strong>
+      {selected !== question.correct && <p>{t('Correct answer','Respuesta correcta')} <strong>{question.choices[question.correct][locale]}</strong></p>}
       <p>{question.explanation[locale]} {question.source && <a className="text-link" href={question.source} target="_blank" rel="noreferrer">{t('Source','Fuente')}</a>}</p>
     </>}</div>
     {selected !== undefined && <div><button className="btn primary" type="button" onClick={next}>{index+1===list.length ? t('See results','Ver resultados') : t('Next round','Siguiente ronda')}<ChevronRight size={18}/></button></div>}

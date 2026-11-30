@@ -10,12 +10,13 @@ import { dayNumber, nextReset, random, utcDate } from '../../lib/games/random';
 import { answerWords, crosswords, dictionaries, forges, normalizeWord, wordFeedback, wordTrails } from '../../lib/games/word-data';
 import { streaks, type Result } from '../../lib/storage';
 import { locales } from '../../lib/i18n';
+import { roundsByDifficulty } from '../../components/games/types';
 
-test('thirty distinct playable catalog entries have localized routes, instructions, and cover art',()=>{
-  assert.equal(games.length,30);
-  assert.equal(new Set(games.map((game)=>game.id)).size,30);
+test('34 distinct playable catalog entries have localized routes, instructions, and cover art',()=>{
+  assert.equal(games.length,34);
+  assert.equal(new Set(games.map((game)=>game.id)).size,games.length);
   for(const locale of locales){
-    assert.equal(new Set(games.map((game)=>game.slug[locale])).size,30);
+    assert.equal(new Set(games.map((game)=>game.slug[locale])).size,games.length);
     for(const game of games){
       assert.ok(categories[game.category]);
       assert.ok(game.title[locale]&&game.description[locale]&&game.rules[locale]);
@@ -25,20 +26,67 @@ test('thirty distinct playable catalog entries have localized routes, instructio
   assert.equal(challenges.length,5);
   for(const challenge of challenges)assert.ok(games.some((game)=>game.id===challenge.gameId));
 });
-test('all quiz options and visual assets are present and valid',()=>{
+test('quiz rounds have localized unique choices, explanations and assets in every difficulty',()=>{
   for(const game of games.filter((game)=>game.engine==='quiz')){
-    for(let seed=0;seed<20;seed++){
-      const list=questions(game.id,random(seed),7);
-      assert.equal(list.length,7,game.id);
-      assert.equal(new Set(list.map(({id})=>id)).size,list.length,game.id);
-      for(const q of list){
-        assert.ok(q.choices[q.correct]);
-        if(q.visual)assert.ok(existsSync('public'+q.visual),q.visual);
-        for(const locale of locales)assert.equal(new Set(q.choices.map((choice)=>choice[locale])).size,q.choices.length);
+    for(const difficulty of ['easy','standard','hard'] as const){
+      const rounds=roundsByDifficulty[difficulty];
+      for(let seed=0;seed<20;seed++){
+        const list=questions(game.id,random(seed),rounds,undefined,difficulty);
+        assert.equal(list.length,rounds,game.id);
+        assert.equal(new Set(list.map(({id})=>id)).size,list.length,game.id);
+        for(const q of list){
+          assert.equal(q.choices.length,game.id==='true-or-false'?2:4,q.id);
+          assert.ok(q.choices[q.correct],q.id);
+          if(q.visual)assert.ok(existsSync('public'+q.visual),q.visual);
+          if(game.id!=='number-sequence')assert.match(q.source,/^https:\/\//,q.id);
+          for(const locale of locales){
+            assert.ok(q.prompt[locale]&&q.explanation[locale],q.id);
+            assert.equal(new Set(q.choices.map((choice)=>choice[locale])).size,q.choices.length,q.id);
+          }
+        }
       }
     }
   }
 });
+
+test('curated and data-driven quizzes draw from a different question tier for each difficulty',()=>{
+  for(const id of ['true-or-false','knowledge-battle','orbit-logic','element-lab','deep-earth','world-cup-vault']){
+    for(const [difficulty,tier] of [['easy',0],['standard',1],['hard',2]] as const){
+      const list=questions(id,random(3945),roundsByDifficulty[difficulty],undefined,difficulty);
+      assert.ok(list.every((q)=>q.tier===tier),id+' '+difficulty);
+    }
+  }
+});
+
+test('hard capitals use credible alternatives and disambiguate cities with distinct official roles',()=>{
+  const pool=questions('capital-challenge',random(55),33,undefined,'hard');
+  const australia=pool.find((q)=>q.id==='aus')!;
+  assert.equal(australia.choices[australia.correct].en,'Canberra');
+  assert.deepEqual(australia.choices.map((choice)=>choice.en).sort(),['Canberra','Melbourne','Perth','Sydney']);
+  const southAfrica=pool.find((q)=>q.id==='zaf')!;
+  assert.match(southAfrica.prompt.en,/executive capital/);
+  assert.equal(southAfrica.choices[southAfrica.correct].en,'Pretoria');
+  assert.ok(southAfrica.choices.some((choice)=>choice.en==='Cape Town'));
+  const indonesia=pool.find((q)=>q.id==='idn')!;
+  assert.match(indonesia.prompt.en,/2023/);
+  assert.equal(indonesia.choices[indonesia.correct].en,'Jakarta');
+});
+
+test('related flags, complete World Cup clues and alternating hard sequences have valid answers',()=>{
+  const flag=questions('flag-master',random(44),33,undefined,'hard').find((q)=>q.id==='aus')!;
+  assert.ok(flag.choices.every((option)=>['Australia','New Zealand','United Kingdom','United States','Greece'].includes(option.en)));
+  const final=questions('world-cup-vault',random(5),54,undefined,'hard').find((q)=>q.id==='cup-final-2022')!;
+  assert.equal(final.choices[final.correct].en,'Argentina – France');
+  assert.equal(final.choices[final.correct].es,'Argentina – Francia');
+  const hard=questions('number-sequence',random(1),28,undefined,'hard');
+  assert.equal(new Set(hard.map((q)=>q.prompt.en)).size,hard.length);
+  for(const q of hard){
+    const [first,second,third,fourth,fifth]=q.prompt.en.split(' · ').map(Number);
+    assert.equal(third-first,fifth-third,q.id);
+    assert.equal(Number(q.choices[q.correct].en)-fourth,fourth-second,q.id);
+  }
+});
+
 test('UTC daily questions rotate deterministically without repeating the immediately prior set',()=>{
   const today=dayNumber('2026-11-29');
   const set=(day:number)=>questions('flag-master',random(day),5,day);
