@@ -1,7 +1,11 @@
+import { crossingBoard, solveCrossing } from '../../lib/games/football-crossing';
+import { matchLineups, matchSolution } from '../../lib/games/football-fixtures';
+import { radarDistance, radarGuess, radarTarget, territoryScore } from '../../lib/games/football-play';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { categories, challenges, games } from '../../lib/catalog';
+import { categories, challenges, gameCover, games } from '../../lib/catalog';
 import { blockStart, moveBlock, snakeStart, snakeStep, type BlockState } from '../../lib/games/arcade';
 import { clubs, footballers, type ClubId } from '../../lib/games/football';
 import { countSudokuSolutions, dropTile, makeSudoku, makeWordSearch, slidingStart } from '../../lib/games/puzzles';
@@ -12,8 +16,8 @@ import { streaks, type Result } from '../../lib/storage';
 import { locales } from '../../lib/i18n';
 import { roundsByDifficulty } from '../../components/games/types';
 
-test('34 distinct playable catalog entries have localized routes, instructions, and cover art',()=>{
-  assert.equal(games.length,34);
+test('36 distinct playable catalog entries have localized routes, instructions, and cover art',()=>{
+  assert.equal(games.length,36);
   assert.equal(new Set(games.map((game)=>game.id)).size,games.length);
   for(const locale of locales){
     assert.equal(new Set(games.map((game)=>game.slug[locale])).size,games.length);
@@ -75,7 +79,7 @@ test('hard capitals use credible alternatives and disambiguate cities with disti
 test('related flags, complete World Cup clues and alternating hard sequences have valid answers',()=>{
   const flag=questions('flag-master',random(44),33,undefined,'hard').find((q)=>q.id==='aus')!;
   assert.ok(flag.choices.every((option)=>['Australia','New Zealand','United Kingdom','United States','Greece'].includes(option.en)));
-  const final=questions('world-cup-vault',random(5),54,undefined,'hard').find((q)=>q.id==='cup-final-2022')!;
+  const final=questions('world-cup-vault',random(5),120,undefined,'hard').find((q)=>q.id==='cup-final-2022')!;
   assert.equal(final.choices[final.correct].en,'Argentina – France');
   assert.equal(final.choices[final.correct].es,'Argentina – Francia');
   const hard=questions('number-sequence',random(1),28,undefined,'hard');
@@ -186,4 +190,55 @@ test('streaks are per UTC date and do not count multiple runs on the same date',
   const data=['2026-11-28','2026-11-28','2026-11-27','2026-11-26','2026-11-24'].map((day,i)=>({day,id:String(i)}) as Result);
   assert.deepEqual(streaks(data,'2026-11-29'),{best:3,current:3});
   assert.deepEqual(streaks(data,'2026-11-30'),{best:3,current:0});
+});
+
+test('each game has its own generated WebP cover',()=>{
+  assert.equal(new Set(games.map((game)=>gameCover(game))).size,games.length);
+  const digests=games.map((game)=>createHash('sha256').update(readFileSync('public'+gameCover(game))).digest('hex'));
+  assert.equal(new Set(digests).size,games.length);
+});
+
+test('varied Crossclub boards can be filled without repeating a player',()=>{
+  const teams=new Set<string>();
+  for(let i=1;i<=40;i++){
+    const { rows, cols, cells }=crossingBoard(i,3);
+    [...rows,...cols].forEach((club)=>teams.add(club));
+    const solution=solveCrossing(cells);
+    assert.ok(solution);
+    assert.equal(new Set(Object.values(solution).map((player)=>player.name)).size,9);
+  }
+  assert.ok(teams.size>=12);
+});
+
+test('lineups can be entered by position and do not accept the same player twice',()=>{
+  for(const match of matchLineups){
+    assert.equal(match.slots.length,11);
+    assert.equal(new Set(match.slots.map((slot)=>slot.name)).size,11);
+    const keeper=match.slots[0];
+    assert.equal(matchSolution(match,0,keeper.aliases[0],new Set())?.name,keeper.name);
+    assert.equal(matchSolution(match,0,keeper.name,new Set([keeper.name])),undefined);
+    assert.equal(matchSolution(match,1,keeper.name,new Set()),undefined);
+  }
+});
+
+test('football filters produce scoped comparisons and World Cup hard rounds include scorer and match questions',()=>{
+  for(const stat of ['goals','assists','saves','penalties','titles'] as const) {
+    const list=comparisons('football-higher-lower',random(33),7,{stat,period:'all'});
+    assert.ok(list.length>=5,stat);
+    assert.ok(list.every(({a,z})=>a!==z));
+  }
+  for(let seed=0;seed<30;seed++){
+    const quiz=questions('world-cup-vault',random(seed),7,undefined,'hard');
+    assert.ok(quiz.some((q)=>q.id.startsWith('cup-scorer-')));
+    assert.ok(quiz.some((q)=>q.id.startsWith('cup-match-')));
+    assert.equal(new Set(quiz.map((q)=>q.prompt.en)).size,7);
+  }
+});
+
+test('Radar advances each day and territory scoring rewards adjacent squares',()=>{
+  const target=radarTarget(42,100);
+  assert.notEqual(target.name,radarTarget(42,101).name);
+  assert.equal(radarDistance(target,radarGuess(target.name)!).score,100);
+  assert.equal(territoryScore([1,1,undefined,2],2,1),5);
+  assert.equal(territoryScore([1,1,undefined,2],2,2),2);
 });

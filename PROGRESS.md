@@ -18,3 +18,10 @@
 - Els set qüestionaris existents canvien de contingut, pistes o distractors amb la dificultat. Els quatre nous incorporen 183 preguntes entre bancs redactats i variants a partir de dades. Bright Rounds i Fact Pulse n’afegeixen 26 més.
 - L’activitat de pràctica i els cinc reptes diaris es mantenen com a recorreguts de convidat. Els jocs afegits desen el progrés al navegador i queden fora dels rànquings verificats.
 - `codex/quiz-upgrade` conté la versió connectada per revisar. `codex/cloudflare-quiz-package` construeix el paquet estàtic de 34 jocs per a Cloudflare Pages, amb indexació desactivada. [Catàleg](docs/CATALOG.md) · [Fonts](DATA-SOURCES.md)
+ 
+## Ampliació dels jocs de futbol
+
+- El catàleg incorpora 36 portades pròpies en WebP. Es generen a partir dels dissenys del catàleg abans de compilar.
+- Club Routes utilitza escuts originals amb sigles. Eleven Reveal demana l'onze d'un partit real per posicions. Crossclub genera taulers resolubles amb el banc ampliat i permet revelar qualsevol casella.
+- Higher|Lower inclou estadístiques de jugadors i títols de clubs amb competició i període explícits. Player Signal comença amb dues pistes. World Cup Vault inclou preguntes sobre golejadors i partits amb marcador.
+- Touchline Rivals té mode diari, rival de màquina i dos jugadors al mateix dispositiu. Player Radar té mode diari i pràctica i compara selecció, posició i clubs.
