@@ -242,3 +242,10 @@ test('Radar advances each day and territory scoring rewards adjacent squares',()
   assert.equal(territoryScore([1,1,undefined,2],2,1),5);
   assert.equal(territoryScore([1,1,undefined,2],2,2),2);
 });
+
+test('World Cup does not repeat the same question in a daily round',()=>{
+  for(let day=0;day<110;day++){
+    const round=questions('world-cup-vault',random(day+1),7,day);
+    assert.equal(new Set(round.map(({prompt})=>prompt.en)).size,7);
+  }
+});

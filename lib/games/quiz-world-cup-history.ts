@@ -25,11 +25,11 @@ const scorelines = [
   [2022,'3–3, 4–2 on penalties','Argentina','Argentina','France','Francia','Croatia','Croacia','Morocco','Marruecos'],
 ] as const;
 export const worldCupHistory = [
-  ...leaders.flatMap(([year,name,goals])=>[1,2].map((level)=>quiz('cup-scorer-'+year+'-'+level,
+  ...leaders.map(([year,name,goals],index)=>quiz('cup-scorer-'+year,
     b(name+' topped the scoring in '+year+'. How many goals did he score?',name+' fue máximo goleador en '+year+'. ¿Cuántos goles marcó?'),
     [goals,goals-1,goals+1,goals+2].map((number)=>b(String(number),String(number))),
     b(name+' scored '+goals+' goals in the '+year+' finals.',name+' marcó '+goals+' goles en el Mundial de '+year+'.'),
-    scorers,level===1?1:2))),
+    scorers,index%2===0?1:2)),
   ...scorelines.map(([year,score,a,ae,z,ze,c,ce,d,de])=>quiz('cup-match-'+year,
     b('The '+year+' final ended '+score+'. Which team lifted the trophy?',
       'La final de '+year+' terminó '+score.replace('(AET)','tras prórroga').replace('on penalties','en penaltis')+'. ¿Qué selección levantó el trofeo?'),
