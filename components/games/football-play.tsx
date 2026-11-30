@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { clubs } from '@/lib/games/football';
 import { crossingBoard, playerMatches, playersFor, solveCrossing } from '@/lib/games/football-crossing';
 import { matchLineups, matchSolution, positionNames } from '@/lib/games/football-fixtures';
@@ -138,7 +138,7 @@ export function StartingLineup({locale,seed,onFinish}:RunProps) {
 
 type Side=1|2;
 type Tile={owner:0|Side;player?:Player};
-export function TouchlineRivals({locale,seed,difficulty,day,onFinish}:RunProps) {
+export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const size=difficulty==='easy'?2:3;
   const {rows,cols,cells}=useMemo(()=>crossingBoard(seed,size),[seed,size]);
@@ -152,6 +152,8 @@ export function TouchlineRivals({locale,seed,difficulty,day,onFinish}:RunProps) 
   const [reserves,setReserves]=useState<[number,number]>([0,0]);
   const [startedAt,setStartedAt]=useState(0);
   const [now,setNow]=useState(0);
+  const pauseOffset=useRef(0);
+  const pausedAt=useRef<number|null>(null);
   const played=Object.keys(board).length;
   const timed=clock>0;
   const expired=timed&&now-startedAt>=reserves[side-1];
@@ -160,12 +162,20 @@ export function TouchlineRivals({locale,seed,difficulty,day,onFinish}:RunProps) 
 
   useEffect(()=>{
     if(!timed||complete)return;
-    const interval=window.setInterval(()=>setNow(Date.now()),200);
+    if(paused){
+      pausedAt.current=Date.now();
+      return;
+    }
+    if(pausedAt.current!==null){
+      pauseOffset.current+=Date.now()-pausedAt.current;
+      pausedAt.current=null;
+    }
+    const interval=window.setInterval(()=>setNow(Date.now()-pauseOffset.current),200);
     return ()=>window.clearInterval(interval);
-  },[timed,complete]);
+  },[timed,complete,paused]);
 
   function changeClock(seconds:number) {
-    const start=Date.now();
+    const start=Date.now()-pauseOffset.current;
     setClock(seconds);
     setReserves([seconds*1000,seconds*1000]);
     setStartedAt(start);
@@ -180,7 +190,7 @@ export function TouchlineRivals({locale,seed,difficulty,day,onFinish}:RunProps) 
   const sideName=(owner:Side)=>owner===1?t('Player 1','Jugador 1'):local?t('Player 2','Jugador 2'):t('Computer','Ordenador');
 
   function turn(pass:boolean) {
-    const playedAt=Date.now();
+    const playedAt=Date.now()-pauseOffset.current;
     if(board[cell]||complete||(timed&&playedAt-startedAt>=reserves[side-1]))return;
     const fixed:Record<number,Player>={};
     Object.entries(board).forEach(([i,tile])=>{if(tile.player)fixed[Number(i)]=tile.player;});

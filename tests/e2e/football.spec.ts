@@ -48,6 +48,9 @@ test('the match clock stops after a turn and decides the winner when time expire
   await page.getByRole('button',{name:'Start game'}).click();
   await page.getByLabel('Opponent').selectOption('local');
   await page.getByLabel('Time per player').selectOption('60');
+  await page.getByRole('button',{name:'Pause',exact:true}).click();
+  await page.clock.fastForward(30_000);
+  await page.getByRole('button',{name:'Resume game'}).click();
   await page.clock.fastForward(10_000);
   await page.getByRole('button',{name:'Pass and block'}).click();
   await expect(page.getByRole('group',{name:'Match clocks'})).toContainText('Player 1 · 50 s');
