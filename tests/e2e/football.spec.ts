@@ -19,6 +19,9 @@ test('football clues, lineup, cross reveal and comparison filters work',async({p
   await expect(page.locator('.football-grid .revealed')).toHaveCount(1);
   await page.goto('/en/games/football-higher-lower');
   await page.getByRole('button',{name:'Start game'}).click();
+  await page.getByLabel('Statistic').selectOption('goals');
+  await page.getByLabel('Period').selectOption('2024/25');
+  await expect(page.locator('.exercise h2')).toHaveText('Goals · Champions League 2024/25');
   await page.getByLabel('Statistic').selectOption('penalties');
   await page.getByLabel('Period').selectOption('total');
   await expect(page.locator('.exercise h2')).toContainText('penalties saved');

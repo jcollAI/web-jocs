@@ -7,7 +7,7 @@ import { quiz, type Question, type QuestionTier } from './quiz-model';
 import { earthBank, factBank, generalBank, orbitBank } from './quiz-science';
 import { worldCupBank } from './quiz-world-cup';
 import { worldCupHistory } from './quiz-world-cup-history';
-import { footballStats, type FootballStat } from './football-stats';
+import { footballStats, type FootballPeriod, type FootballStat } from './football-stats';
 
 import { footballers, footballSource } from './football';
 import { modulo, shuffled } from './random';
@@ -183,7 +183,7 @@ export function written(id: string, rng: () => number, count: number, day?: numb
   return chosen(pool,count,rng,day);
 }
 
-export function comparisons(id: string, rng: () => number, count: number, filter?: {stat:FootballStat|'all';period:'all'|'season'|'total'}): Compare[] {
+export function comparisons(id: string, rng: () => number, count: number, filter?: {stat:FootballStat|'all';period:FootballPeriod}): Compare[] {
   const values = Object.entries(populations).map(([iso,value]) => ({ name: countries.find((country) => country.iso.toUpperCase() === iso)!.name, value }));
   const sets = id === 'population-battle' ? [{ unit:b('Population in 2023','Población en 2023'), source: wb, values }] :
     id === 'football-higher-lower' ? footballStats.filter(({stat,period})=>

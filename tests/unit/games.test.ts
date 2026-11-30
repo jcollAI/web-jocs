@@ -243,6 +243,12 @@ test('Radar advances each day and territory scoring rewards adjacent squares',()
   assert.equal(territoryScore([1,1,undefined,2],2,2),2);
 });
 
+test('football comparisons filter by an exact season',()=>{
+  const currentSeason=comparisons('football-higher-lower',random(44),7,{stat:'goals',period:'2024/25'});
+  assert.equal(currentSeason.length,7);
+  assert.ok(currentSeason.every(({unit})=>unit.en==='Goals · Champions League 2024/25'));
+});
+
 test('World Cup does not repeat the same question in a daily round',()=>{
   for(let day=0;day<110;day++){
     const round=questions('world-cup-vault',random(day+1),7,day);
