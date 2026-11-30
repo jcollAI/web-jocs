@@ -6,18 +6,30 @@ export const footballStatLabels = {
   saves:b('Saves','Paradas'), penalties:b('Penalties saved','Penaltis parados'), titles:b('Team titles','Títulos de equipos'),
 };
 export const footballPeriodLabels = {
-  all:b('All periods','Todos los periodos'), season:b('One season','Una temporada'), total:b('Totals','Totales'),
+  all:b('All periods','Todos los periodos'), total:b('Totals','Totales'),
+  '2023/24':b('2023/24','2023/24'), '2024/25':b('2024/25','2024/25'),
 };
 export type FootballStat = Exclude<keyof typeof footballStatLabels,'all'>;
-type Period = Exclude<keyof typeof footballPeriodLabels,'all'>;
+export type FootballPeriod = keyof typeof footballPeriodLabels;
+type Period = Exclude<FootballPeriod,'all'>;
 
 const league='https://www.premierleague.com/en/stats/records';
 const europa='https://www.uefa.com/uefaeuropaleague/news/0275-152d42886a65-efc6ff0e2d60-1000--europa-league-roll-of-honour/';
 function dataset(stat: FootballStat, period: Period, en: string, es: string, source: string, entries: readonly (readonly [string,number])[]) {
   return {stat,period,unit:b(en,es),source,values:entries.map(([name,value])=>({name:b(name,name),value}))};
 }
+const champions2025='https://www.uefa.com/uefachampionsleague/news/0291-1be52628e744-a25f57a62887-1000--champions-league-top-scorers-serhou-guirassy-leads-the-way/';
+
 export const footballStats = [
-  dataset('goals','season','Goals · Premier League 2023/24','Goles · Premier League 2023/24',
+  dataset('goals','2024/25','Goals · Champions League 2024/25','Goles · Champions League 2024/25',
+    champions2025,[
+      ['Serhou Guirassy',13],['Raphinha',13],['Harry Kane',11],['Robert Lewandowski',11],['Lautaro Martínez',9],['Ousmane Dembélé',8],['Erling Haaland',8]
+    ]),
+  dataset('assists','2024/25','Assists · Champions League 2024/25','Asistencias · Champions League 2024/25',
+    champions2025,[
+      ['Raphinha',9],['Joshua Kimmich',6],['Ousmane Dembélé',6],['Charles De Ketelaere',5],['Désiré Doué',5],['Achraf Hakimi',5]
+    ]),
+  dataset('goals','2023/24','Goals · Premier League 2023/24','Goles · Premier League 2023/24',
     'https://www.premierleague.com/en/news/4029023',[
       ['Erling Haaland',27],['Cole Palmer',22],['Ollie Watkins',19],['Mohamed Salah',18]
     ]),
@@ -25,7 +37,7 @@ export const footballStats = [
     'https://www.premierleague.com/en/news/4299108',[
       ['Alan Shearer',260],['Harry Kane',213],['Wayne Rooney',208],['Andy Cole',187],['Sergio Agüero',184],['Ryan Giggs',109]
     ]),
-  dataset('assists','season','Assists · Premier League 2023/24','Asistencias · Premier League 2023/24',
+  dataset('assists','2023/24','Assists · Premier League 2023/24','Asistencias · Premier League 2023/24',
     'https://www.premierleague.com/es/news/4021251',[
       ['Ollie Watkins',13],['Cole Palmer',11],['Mohamed Salah',10]
     ]),
@@ -33,7 +45,7 @@ export const footballStats = [
     'https://www.premierleague.com/en/news/4004812',[
       ['Ryan Giggs',162],['Cesc Fàbregas',111],['Wayne Rooney',103],['Frank Lampard',102]
     ]),
-  dataset('saves','season','Saves · Premier League 2023/24','Paradas · Premier League 2023/24',
+  dataset('saves','2023/24','Saves · Premier League 2023/24','Paradas · Premier League 2023/24',
     'https://www.premierleague.com/en/news/4025787',[
       ['André Onana',149],['Thomas Kaminski',145],['Bernd Leno',134],['Jordan Pickford',121],['Mark Flekken',115],['James Trafford',106]
     ]),
@@ -49,7 +61,7 @@ export const footballStats = [
     league,[['Manchester United',13],['Manchester City',8],['Chelsea',5],['Arsenal',3],['Liverpool',1],['Leicester City',1]]),
   dataset('titles','total','Champions League plus Europa League titles through 2023/24','Títulos sumados de Champions y Europa League hasta 2023/24',
     europa,[['Real Madrid',17],['AC Milan',7],['Sevilla',7],['Inter',6],['Juventus',5],['Chelsea',4],['Benfica',2]]),
-  dataset('titles','season','European club titles · Champions League or Europa League 2023/24','Títulos europeos de clubes · Champions o Europa League 2023/24',
+  dataset('titles','2023/24','European club titles · Champions League or Europa League 2023/24','Títulos europeos de clubes · Champions o Europa League 2023/24',
     'https://www.uefa.com/uefaeuropaleague/history/seasons/2024/',[
       ['Real Madrid',1],['Atalanta',1],['Borussia Dortmund',0],['Bayer Leverkusen',0],['AS Roma',0]
     ]),
