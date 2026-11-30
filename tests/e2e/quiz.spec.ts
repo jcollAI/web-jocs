@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test';
 import { questions } from '../../lib/games/questions';
 import { random } from '../../lib/games/random';
 
-test('a hard World Cup round offers four credible pairings, explains mistakes and adds correct answers to the score',async({page})=>{
-  const bank=questions('world-cup-vault',random(9),54,undefined,'hard');
+test('a hard World Cup round offers four credible options, explains mistakes and adds correct answers to the score',async({page})=>{
+  const bank=questions('world-cup-vault',random(9),120,undefined,'hard');
   const byPrompt=new Map(bank.map((question)=>[question.prompt.en,question]));
   await page.goto('/en/games/world-cup-vault');
   await page.getByLabel('Difficulty').selectOption('hard');
@@ -14,7 +14,7 @@ test('a hard World Cup round offers four credible pairings, explains mistakes an
     await expect(stage.locator('.counter')).toHaveText('Round '+round+' / 7');
     const prompt=await stage.locator('.exercise h2').innerText();
     const question=byPrompt.get(prompt)!;
-    expect(question.id).toMatch(/^cup-final-/);
+    expect(question.id).toMatch(/^cup-(?:final|scorer|match)-/);
     await expect(options).toHaveCount(4);
     expect(await options.allTextContents()).toEqual(expect.arrayContaining(question.choices.map(({en})=>expect.stringContaining(en))));
     const correct=question.choices[question.correct].en;
@@ -24,7 +24,7 @@ test('a hard World Cup round offers four credible pairings, explains mistakes an
       await expect(stage.getByText('Incorrect',{exact:true})).toBeVisible();
       await expect(stage.getByText('Correct answer',{exact:false})).toContainText(correct);
     }
-    await expect(stage.getByRole('link',{name:'Source'})).toHaveAttribute('href',/^https:\/\/www\.fifa\.com/);
+    await expect(stage.getByRole('link',{name:'Source'})).toHaveAttribute('href',/^https:\/\/www\.(?:archives\.)?fifa\.com/);
     await stage.getByRole('button',{name:round===7?'See results':'Next round'}).click();
   }
   await expect(page.locator('.result-number')).toHaveText('600');

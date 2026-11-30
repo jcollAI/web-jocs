@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
-import { categories, categoryIds, categoryPath, gameBySlug, gamePath, games } from '@/lib/catalog';
+import { categories, categoryIds, categoryPath, gameBySlug, gameCover, gamePath, games } from '@/lib/catalog';
 import { isLocale, locales, pagePath, say, sectionFromPath } from '@/lib/i18n';
 import { seo } from '@/lib/seo';
 import { brand, indexable, productionOrigin } from '@/lib/brand';
@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props) {
   const {locale,section,slug}=await params;
   if(!isLocale(locale))return {};
   const game=sectionFromPath(locale,section)==='games'?gameBySlug(locale,slug):undefined;
-  if(game)return seo(locale,game.title[locale]+' · '+say(locale,'Free online game','Juego gratis online'),game.description[locale],(lang)=>gamePath(lang,game),game.art);
+  if(game)return seo(locale,game.title[locale]+' · '+say(locale,'Free online game','Juego gratis online'),game.description[locale],(lang)=>gamePath(lang,game),'covers/'+game.id);
   const id=sectionFromPath(locale,section)==='categories'?categoryIds.find((key)=>categories[key].slug[locale]===slug):undefined;
   if(id){
     const category=categories[id];
@@ -59,7 +59,7 @@ export default async function Detail({ params }: Props) {
     '@graph':[
       {'@type':'BreadcrumbList',itemListElement:breadcrumbs.map((crumb,i)=>({'@type':'ListItem',position:i+1,name:crumb.name,item:productionOrigin+crumb.path}))},
       {'@type':'VideoGame',name:game.title[locale],description:game.description[locale],url:productionOrigin+gamePath(locale,game),
-        image:productionOrigin+'/art/'+game.art+'.webp',inLanguage:locale,gamePlatform:'Web Browser',isAccessibleForFree:true,publisher:{'@type':'Organization',name:brand.name}},
+        image:productionOrigin+gameCover(game),inLanguage:locale,gamePlatform:'Web Browser',isAccessibleForFree:true,publisher:{'@type':'Organization',name:brand.name}},
     ],
   }:undefined;
   return <>

@@ -45,3 +45,7 @@ Desplegament connectat i recuperació amb correu real, OAuth de Google, flux amb
 ## Qüestionaris del 30 de novembre
 
 El catàleg de 34 jocs té onze qüestionaris. Les proves unitàries comproven la selecció per nivell en vint llavors, opcions úniques per idioma, recursos visuals, fonts, rotació UTC, capitals amb funcions oficials específiques i les dues progressions alternades. Playwright inicia tots els jocs, completa un Mundial en Difícil amb una resposta incorrecta i comprova el joc de química en castellà amb controls tàctils. El flux de Cloudflare repeteix l'arrencada de jocs sobre l'exportació estàtica i valida les rutes de tots dos idiomes.
+ 
+## Ampliació de futbol
+
+Les proves unitàries comproven que cada portada tingui un fitxer propi, que les cruïlles tinguin una solució sense repeticions, que els partits tinguin onze titulars i que cada filtre retorni parelles comparables. Playwright cobreix els escuts, les dues pistes, una alineació, la revelació d'una casella i els dos jocs afegits.

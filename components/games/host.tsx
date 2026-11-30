@@ -6,7 +6,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CalendarDays, Clipboard, Download, Pause, Play, RotateCcw, Send, Trophy, X } from 'lucide-react';
-import { challenges, gamePath, type Engine, type Game } from '@/lib/catalog';
+import { challenges, gameCover, gamePath, type Engine, type Game } from '@/lib/catalog';
 import { pagePath, say, type Locale } from '@/lib/i18n';
 import { dayNumber, utcDate } from '@/lib/games/random';
 import { addResult, useArcade, visitGame, type Difficulty } from '@/lib/storage';
@@ -18,7 +18,10 @@ const engines: Record<Engine, React.ComponentType<RunProps>> = {
   compare: dynamic(()=>import('./knowledge').then((m)=>m.CompareGame)),
   order: dynamic(()=>import('./knowledge').then((m)=>m.OrderGame)),
   map: dynamic(()=>import('./knowledge').then((m)=>m.MapGame)),
-  'football-grid': dynamic(()=>import('./knowledge').then((m)=>m.FootballGrid)),
+  'football-grid': dynamic(()=>import('./football-play').then((m)=>m.FootballGrid)),
+  lineup: dynamic(()=>import('./football-play').then((m)=>m.StartingLineup)),
+  territory: dynamic(()=>import('./football-play').then((m)=>m.TouchlineRivals)),
+  radar: dynamic(()=>import('./football-play').then((m)=>m.PlayerRadar)),
   'word-five': dynamic(()=>import('./words').then((m)=>m.WordFive)),
   hangman: dynamic(()=>import('./words').then((m)=>m.Hangman)),
   'word-search': dynamic(()=>import('./words').then((m)=>m.WordSearch)),
@@ -40,7 +43,7 @@ type Outcome = { score: number; summary?: string; best: boolean };
 export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   const t = (en: string, es: string) => say(locale,en,es);
   const params = useSearchParams();
-  const dailyAvailable=challenges.some((entry)=>entry.gameId===game.id);
+  const dailyAvailable=challenges.some((entry)=>entry.gameId===game.id)||game.engine==='territory'||game.engine==='radar';
   const daily=dailyAvailable&&params.get('mode')==='daily';
   const endless=game.id==='football-journey'&&params.get('mode')==='endless';
   const [difficulty,setDifficulty]=useState<Difficulty>('standard');
@@ -106,7 +109,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   }
 
   if(!session)return <section className="game-stage game-cover" aria-label={t('Game setup','Preparación de la partida')}>
-    <Image src={'/art/'+game.art+'.webp'} alt="" fill sizes="90vw"/>
+    <Image src={gameCover(game)} alt="" fill sizes="90vw"/>
     <div className="game-cover-content">
       {daily&&<span className="hero-label"><CalendarDays size={15}/> {t('Daily challenge','Reto diario')}</span>}
       <h2>{daily?t('Play today’s challenge','Juega el reto de hoy'):endless?t('Endless mode','Modo infinito'):t('Ready to play?','¿Todo listo?')}</h2>

@@ -1,17 +1,20 @@
 # Catàleg de Kivorra
 
-Cada joc té una pàgina en anglès i una altra en castellà. El mode classificatori efectiu només inclou els reptes de futbol i capitals. Ara hi ha 34 jocs, 11 dels quals són qüestionaris.
+Cada joc té una pàgina en anglès i una altra en castellà. El mode classificatori efectiu només inclou els reptes de futbol i capitals. Ara hi ha 36 jocs.
 
 ## Deportes
 
 | Anglès | Castellà | Mecànica |
 | --- | --- | --- |
-| Club Routes | Rutas de Club | Adivina el futbolista a partir de su trayectoria de clubes. |
-| Eleven Reveal | Once a la Vista | Identifica un equipo a partir de su once titular histórico. |
-| Crossclub | Cruce de Clubes | Encuentra un futbolista para cada cruce de clubes. |
-| Cup Count | Copa o Copa | Compara los títulos de Copa de Europa y Champions de distintos clubes. |
-| Player Signal | Señal de Jugador | Identifica un futbolista con pistas sobre su carrera. |
-| World Cup Vault | Archivo del Mundial | Distingue campeones, subcampeones y parejas finalistas de los Mundiales masculinos de 1954 a 2022. |
+| Club Routes | Rutas de Club | Adivina el futbolista a partir de una secuencia de escudos. |
+| Eleven Reveal | Once a la Vista | Escribe los once titulares de un partido real por posiciones. |
+| Crossclub | Cruce de Clubes | Encuentra un futbolista para cada cruce en tableros variables. Revela casillas individuales. |
+| Higher/Lower | Higher/Lower | Compara goles, asistencias, paradas, penaltis parados y títulos con un periodo explícito. |
+| Player Signal | Señal de Jugador | Identifica un futbolista con dos pistas iniciales. |
+| World Cup Vault | Archivo del Mundial | Responde sobre finalistas, máximos goleadores y marcadores de partidos históricos. |
+
+| Touchline Rivals | Duelo de Bandas | Duelo territorial de cruces, con rival de máquina o dos jugadores locales. |
+| Player Radar | Radar de Jugadores | Adivina al jugador por la similitud de su selección, posición y clubes. |
 
 ## Geografía
 
@@ -68,4 +71,4 @@ Cada joc té una pàgina en anglès i una altra en castellà. El mode classifica
 
 ## Dificultat als qüestionaris
 
-Fàcil, Normal i Difícil tenen 3, 5 i 7 rondes. La dificultat també canvia el banc de preguntes, les pistes o la semblança dels distractors. En Difícil, Capital Circuit posa altres ciutats del mateix país, Eleven Reveal mostra només part de l’onze i Pattern Pulse alterna dues progressions. Cada ronda explica la solució.
+Fàcil, Normal i Difícil tenen 3, 5 i 7 rondes. La dificultat també canvia el banc de preguntes, les pistes o la semblança dels distractors. En Difícil, Capital Circuit posa altres ciutats del mateix país, Pattern Pulse alterna dues progressions. Cada ronda explica la solució.

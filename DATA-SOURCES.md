@@ -16,3 +16,9 @@
 | Cinema | Pistes redactades per al joc, sense fotogrames ni textos promocionals. [BFI](https://www.bfi.org.uk/) |
 | Paraules | Bancs de vocabulari i pistes en anglès i castellà seleccionats per al joc. Cal ampliar i revisar professionalment el vocabulari amb corpus o diccionaris compatibles abans de producció. |
 | Il·lustracions | Imatges originals generades per a aquest projecte, editades i exportades en WebP. |
+ 
+## Ampliació de futbol
+
+Els marcadors i alineacions es basen en els arxius oficials de la FIFA i la UEFA. Higher|Lower usa conjunts acotats, com la temporada 2023/24 i totals de competicions concretes. Els títols agregats sumen la Champions i l'Europa League dins del període indicat. [FIFA](https://www.archives.fifa.com/fifa_world_cup) · [UEFA](https://www.uefa.com/uefachampionsleague/history/) · [Premier League](https://www.premierleague.com/en/stats/records)
+
+Els escuts de Club Routes són identificadors gràfics originals amb sigles. Les portades es generen amb il·lustracions pròpies i icones de Lucide. [Llicència de Lucide](https://lucide.dev/license)
