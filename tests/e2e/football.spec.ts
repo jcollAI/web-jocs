@@ -40,3 +40,17 @@ test('the new football games accept local turns and provide similarity clues',as
   await expect(page.locator('.radar-results li')).toHaveCount(1);
   await expect(page.locator('.radar-results li')).toContainText('Clubs in common');
 });
+
+
+test('the match clock stops after a turn and decides the winner when time expires',async({page})=>{
+  await page.clock.install();
+  await page.goto('/en/games/touchline-rivals');
+  await page.getByRole('button',{name:'Start game'}).click();
+  await page.getByLabel('Opponent').selectOption('local');
+  await page.getByLabel('Time per player').selectOption('60');
+  await page.clock.fastForward(10_000);
+  await page.getByRole('button',{name:'Pass and block'}).click();
+  await expect(page.getByRole('group',{name:'Match clocks'})).toContainText('Player 1 · 50 s');
+  await page.clock.fastForward(61_000);
+  await expect(page.getByText('Time expired · Player 1 · wins')).toBeVisible();
+});

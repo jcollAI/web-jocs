@@ -24,4 +24,4 @@
 - El catàleg incorpora 36 portades pròpies en WebP. Es generen a partir dels dissenys del catàleg abans de compilar.
 - Club Routes utilitza escuts originals amb sigles. Eleven Reveal demana l'onze d'un partit real per posicions. Crossclub genera taulers resolubles amb el banc ampliat i permet revelar qualsevol casella.
 - Higher|Lower inclou estadístiques de jugadors i títols de clubs amb competició i període explícits. Player Signal comença amb dues pistes. World Cup Vault inclou preguntes sobre golejadors i partits amb marcador.
-- Touchline Rivals té mode diari, rival de màquina i dos jugadors al mateix dispositiu. Player Radar té mode diari i pràctica i compara selecció, posició i clubs.
+- Touchline Rivals té mode diari, rival de màquina i dos jugadors al mateix dispositiu amb rellotges opcionals per torn. Player Radar té mode diari i pràctica i compara selecció, posició i clubs.

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { clubs } from '@/lib/games/football';
 import { crossingBoard, playerMatches, playersFor, solveCrossing } from '@/lib/games/football-crossing';
 import { matchLineups, matchSolution, positionNames } from '@/lib/games/football-fixtures';
@@ -148,13 +148,40 @@ export function TouchlineRivals({locale,seed,difficulty,day,onFinish}:RunProps) 
   const [cell,setCell]=useState(0);
   const [value,setValue]=useState('');
   const [message,setMessage]=useState('');
+  const [clock,setClock]=useState(0);
+  const [reserves,setReserves]=useState<[number,number]>([0,0]);
+  const [startedAt,setStartedAt]=useState(0);
+  const [now,setNow]=useState(0);
   const played=Object.keys(board).length;
-  const complete=played===cells.length;
+  const timed=clock>0;
+  const expired=timed&&now-startedAt>=reserves[side-1];
+  const boardFull=played===cells.length;
+  const complete=boardFull||expired;
+
+  useEffect(()=>{
+    if(!timed||complete)return;
+    const interval=window.setInterval(()=>setNow(Date.now()),200);
+    return ()=>window.clearInterval(interval);
+  },[timed,complete]);
+
+  function changeClock(seconds:number) {
+    const start=Date.now();
+    setClock(seconds);
+    setReserves([seconds*1000,seconds*1000]);
+    setStartedAt(start);
+    setNow(start);
+  }
+
+  function timeLeft(owner:Side) {
+    const elapsed=owner===side&&!boardFull?now-startedAt:0;
+    return Math.ceil(Math.max(0,reserves[owner-1]-elapsed)/1000);
+  }
   const scores=([1,2] as const).map((owner)=>territoryScore(cells.map((_,i)=>board[i]?.owner),size,owner));
   const sideName=(owner:Side)=>owner===1?t('Player 1','Jugador 1'):local?t('Player 2','Jugador 2'):t('Computer','Ordenador');
 
   function turn(pass:boolean) {
-    if(board[cell]||complete)return;
+    const playedAt=Date.now();
+    if(board[cell]||complete||(timed&&playedAt-startedAt>=reserves[side-1]))return;
     const fixed:Record<number,Player>={};
     Object.entries(board).forEach(([i,tile])=>{if(tile.player)fixed[Number(i)]=tile.player;});
     const player=pass?undefined:playersFor(cells[cell]).find((p)=>playerMatches(p,value));
@@ -180,6 +207,13 @@ export function TouchlineRivals({locale,seed,difficulty,day,onFinish}:RunProps) 
         note+=' '+t('Computer played ','El ordenador jugó a ')+solution[i].name+'.';
       }
     }
+    if(timed){
+      const left:[number,number]=[...reserves];
+      left[side-1]-=playedAt-startedAt;
+      setReserves(left);
+      setStartedAt(playedAt);
+      setNow(playedAt);
+    }
     setBoard(next);
     const open=cells.findIndex((_,i)=>!next[i]);
     if(open>=0)setCell(open);
@@ -188,25 +222,39 @@ export function TouchlineRivals({locale,seed,difficulty,day,onFinish}:RunProps) 
     if(local)setSide(side===1?2:1);
   }
 
-  const result=scores[0]===scores[1]?t('Draw','Empate'):sideName(scores[0]>scores[1]?1:2)+' · '+t('wins','gana');
+  const winner=expired?(side===1?2:1):scores[0]===scores[1]?null:scores[0]>scores[1]?1:2;
+  const result=winner===null?t('Draw','Empate'):sideName(winner)+' · '+t('wins','gana');
+  const report=expired?t('Time expired','Tiempo agotado')+' · '+result:result;
   return <div className="exercise">
     <h2>{t('Build your territory','Domina el campo')}</h2>
-    {day===undefined&&played===0&&<label className="field">{t('Opponent','Rival')}<select value={local?'local':'computer'} onChange={(e)=>setLocal(e.target.value==='local')}>
-      <option value="computer">{t('Computer','Ordenador')}</option><option value="local">{t('Two players on this device','Dos jugadores en este dispositivo')}</option>
-    </select></label>}
+    {day===undefined&&played===0&&!complete&&<div className="row">
+      <label className="field">{t('Opponent','Rival')}
+        <select value={local?'local':'computer'} onChange={(event)=>{setLocal(event.target.value==='local');changeClock(0);}}>
+          <option value="computer">{t('Computer','Ordenador')}</option><option value="local">{t('Two players on this device','Dos jugadores en este dispositivo')}</option>
+        </select>
+      </label>
+      {local&&<label className="field">{t('Time per player','Tiempo por jugador')}
+        <select value={clock} onChange={(event)=>changeClock(Number(event.target.value))}>
+          <option value={0}>{t('No clock','Sin reloj')}</option><option value={60}>60 s</option><option value={120}>120 s</option>
+        </select>
+      </label>}
+    </div>}
     <span className="counter">{sideName(1)} {scores[0]} · {sideName(2)} {scores[1]}</span>
+    {timed&&<div className="row" role="group" aria-label={t('Match clocks','Relojes de la partida')}>
+      {([1,2] as const).map((owner)=><span className="counter" key={owner}>{sideName(owner)} · {timeLeft(owner)} s</span>)}
+    </div>}
     <div className="football-grid territory-grid" style={{gridTemplateColumns:'repeat('+(size+1)+',minmax(0,1fr))'}}>
       <span/>{cols.map(clubHeading)}
       {rows.flatMap((club,r)=>[clubHeading(club),...cols.map((col,c)=>{
         const index=r*size+c,tile=board[index];
         return <button type="button" key={club+col} className={'option '+(tile?'territory-'+tile.owner:cell===index?'selected':'')}
           aria-label={clubs[club]+' × '+clubs[col]+(tile?.player?' · '+sideName(tile.owner as Side)+' · '+tile.player.name:'')}
-          disabled={Boolean(tile)} aria-pressed={cell===index} onClick={()=>{setCell(index);setValue('');}}>
+          disabled={Boolean(tile)||complete} aria-pressed={cell===index} onClick={()=>{setCell(index);setValue('');}}>
           {tile?.player?tile.owner+' · '+tile.player.name:tile?t('Blocked','Bloqueada'):'+'}
         </button>;
       })])}
     </div>
-    {complete?<div className="row"><strong>{result}</strong><button className="btn primary" onClick={()=>onFinish(scores[0]*100,result)}>{t('See results','Ver resultados')}</button></div>:
+    {complete?<div className="row"><strong role="status">{report}</strong><button className="btn primary" onClick={()=>onFinish(scores[0]*100,report)}>{t('See results','Ver resultados')}</button></div>:
       <form className="form-stack" onSubmit={(event)=>{event.preventDefault();turn(false);}}>
         <label className="field">{sideName(side)} · {clubs[cells[cell][0]]} × {clubs[cells[cell][1]]}<input value={value} maxLength={75} autoComplete="off" onChange={(event)=>setValue(event.target.value)}/></label>
         <div className="row"><button type="submit" className="btn primary" disabled={!value.trim()}>{t('Claim space','Tomar zona')}</button>
