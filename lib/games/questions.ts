@@ -5,16 +5,18 @@ import { elementBank } from './quiz-elements';
 import { geographyQuestions } from './quiz-geography';
 import { quiz, type Question, type QuestionTier } from './quiz-model';
 import { earthBank, factBank, generalBank, orbitBank } from './quiz-science';
-import { worldCupBank, worldCupContenders } from './quiz-world-cup';
+import { worldCupBank } from './quiz-world-cup';
+import { worldCupHistory } from './quiz-world-cup-history';
+import { footballStats, type FootballStat } from './football-stats';
 
-import { footballers, footballSource, footballTitles, footballTitlesSource } from './football';
+import { footballers, footballSource } from './football';
 import { modulo, shuffled } from './random';
 import populations from './population-2023.json';
 
 export type { Question } from './quiz-model';
 
 export type Country = { iso: string; flag: string; name: Text; capital: Text };
-export type Written = { prompt: Text; answer: Text; aliases: string[]; hints: Text[]; detail?: Text; source: string };
+export type Written = { prompt: Text; answer: Text; aliases: string[]; hints: Text[]; route?: string[]; initialClues?: Text[]; detail?: Text; source: string };
 export type Compare = { unit: Text; left: Text; right: Text; a: number; z: number; source: string };
 export type Timeline = { name: Text; year: number; source: string };
 
@@ -64,17 +66,6 @@ export const knowledge = [
   ...generalBank,
 ];
 
-const lineups = [
-  ['2022','Argentina','Argentina','E. Martínez, Molina, Romero, Otamendi, Tagliafico, De Paul, Enzo Fernández, Mac Allister, Messi, Álvarez, Di María'],
-  ['2022','France','Francia','Lloris, Koundé, Varane, Upamecano, Theo Hernández, Tchouaméni, Rabiot, Dembélé, Griezmann, Mbappé, Giroud'],
-  ['2018','Croatia','Croacia','Subašić, Vrsaljko, Lovren, Vida, Strinić, Brozović, Modrić, Rakitić, Rebić, Mandžukić, Perišić'],
-  ['2014','Germany','Alemania','Neuer, Lahm, Boateng, Hummels, Höwedes, Schweinsteiger, Kramer, Müller, Kroos, Özil, Klose'],
-  ['2010','Spain','España','Casillas, Sergio Ramos, Piqué, Puyol, Capdevila, Busquets, Xabi Alonso, Xavi, Pedro, David Villa, Iniesta'],
-  ['2010','Netherlands','Países Bajos','Stekelenburg, Van der Wiel, Heitinga, Mathijsen, Van Bronckhorst, Van Bommel, De Jong, Robben, Sneijder, Kuyt, Van Persie'],
-  ['2006','Italy','Italia','Buffon, Zambrotta, Cannavaro, Materazzi, Grosso, Camoranesi, Pirlo, Gattuso, Perrotta, Totti, Toni'],
-  ['2002','Brazil','Brasil','Marcos, Cafu, Lúcio, Edmílson, Roque Júnior, Roberto Carlos, Gilberto Silva, Kléberson, Ronaldinho, Rivaldo, Ronaldo'],
-] as const;
-
 export function reorder(question: Question, rng: () => number): Question {
   const options = shuffled(question.choices.map((text,index) => ({ text,index })), rng);
   return { ...question, choices: options.map((option) => option.text), correct: options.findIndex((option) => option.index === question.correct) };
@@ -90,7 +81,7 @@ const quizBanks = new Map<string, Question[]>([
   ['orbit-logic',orbitBank],
   ['element-lab',elementBank],
   ['deep-earth',earthBank],
-  ['world-cup-vault',worldCupBank],
+  ['world-cup-vault',[...worldCupBank,...worldCupHistory]],
 ]);
 
 const preferredTiers: Record<Difficulty, QuestionTier[]> = {
@@ -105,19 +96,6 @@ function tieredQuestions(pool: Question[], count: number, rng: () => number, dif
     .sort((a,z) => priority.indexOf(a.tier ?? 0)-priority.indexOf(z.tier ?? 0))
     .slice(0,count)
     .sort((a,z) => (a.tier ?? 0)-(z.tier ?? 0));
-}
-
-function lineupQuestions(rng: () => number, difficulty: Difficulty) {
-  return lineups.map(([year,en,es,players],index) => {
-    const related = shuffled(worldCupContenders(Number(year)).filter((team) => team.en !== en),rng);
-    const names = players.split(', ');
-    const clue = difficulty === 'hard' ? [1,2,3,5,6,7].map((position) => names[position]).join(', ') : players;
-    const support = difficulty === 'easy' ? shuffled(lineups.filter((entry) =>
-      entry[1] !== en && !related.some((team) => team.en === entry[1])),rng).slice(0,2).map((entry) => b(entry[1],entry[2])) : [];
-    const choices = [b(en,es),...support,...related].slice(0,4);
-    return quiz('eleven-'+index,b('World Cup final, '+year+' · '+clue,'Final del Mundial, '+year+' · '+clue),
-      choices,b(en+' fielded this starting eleven.',es+' presentó este once inicial.'),fifa);
-  });
 }
 
 function sequenceQuestions(difficulty: Difficulty) {
@@ -162,12 +140,20 @@ export function questions(id: string, rng: () => number, count: number, day?: nu
   if (id === 'flag-master' || id === 'country-shape' || id === 'capital-challenge') {
     return chosen(geographyQuestions(id,rng,difficulty),count,rng,day).map((question) => reorder(question,rng));
   }
-  const practice = id === 'starting-eleven' ? lineupQuestions(rng,difficulty) :
-    id === 'number-sequence' ? sequenceQuestions(difficulty) : undefined;
+  const practice = id === 'number-sequence' ? sequenceQuestions(difficulty) : undefined;
   if (practice) return chosen(practice,count,rng,day).map((question) => reorder(question,rng));
 
   const bank = quizBanks.get(id) ?? facts;
-  const selection = day === undefined ? tieredQuestions(bank,count,rng,difficulty) : chosen(bank,count,rng,day);
+  let selection = day === undefined ? tieredQuestions(bank,count,rng,difficulty) : chosen(bank,count,rng,day);
+  if(id==='world-cup-vault'&&day===undefined&&difficulty!=='easy'&&count>=3&&count<=7){
+    const tier=difficulty==='hard'?2:1;
+    const scorer=shuffled(worldCupHistory.filter((item)=>item.id.startsWith('cup-scorer-')&&item.tier===tier),rng)[0];
+    const match=shuffled(worldCupHistory.filter((item)=>item.id.startsWith('cup-match-')),rng)[0];
+    const pairing=shuffled(worldCupBank.filter((item)=>item.tier===2),rng)[0];
+    const anchors=difficulty==='hard'?[scorer,match,pairing]:[scorer];
+    const options=bank.filter((item)=>item.tier===tier&&!anchors.some((anchor)=>anchor.prompt.en===item.prompt.en));
+    selection=shuffled([...anchors,...shuffled(options,rng).slice(0,count-anchors.length)],rng);
+  }
   return selection.map((question) => reorder(question,rng));
 }
 
@@ -189,17 +175,19 @@ export function written(id: string, rng: () => number, count: number, day?: numb
   })) : footballers.map((player) => ({
     prompt: id === 'guess-the-player' ? player.hint : b(player.path.join(' → '),player.path.join(' → ').replaceAll('loan','cesión')),
     answer: b(player.name,player.name), aliases: player.aliases,
-    hints: id === 'guess-the-player' ? [player.detail,b(player.path.slice(0,3).join(' → '),player.path.slice(0,3).join(' → '))] :
+    route: id==='football-journey'?player.path:undefined,
+    initialClues:id==='guess-the-player'?[player.hint,player.detail]:undefined,
+    hints: id === 'guess-the-player' ? [b(player.path.slice(0,3).join(' → '),player.path.slice(0,3).join(' → '))] :
       [player.hint,player.detail], source:footballSource,
   }));
   return chosen(pool,count,rng,day);
 }
 
-export function comparisons(id: string, rng: () => number, count: number): Compare[] {
+export function comparisons(id: string, rng: () => number, count: number, filter?: {stat:FootballStat|'all';period:'all'|'season'|'total'}): Compare[] {
   const values = Object.entries(populations).map(([iso,value]) => ({ name: countries.find((country) => country.iso.toUpperCase() === iso)!.name, value }));
   const sets = id === 'population-battle' ? [{ unit:b('Population in 2023','Población en 2023'), source: wb, values }] :
-    id === 'football-higher-lower' ? [{ unit:b('European Cup titles through 2023–24','Copas de Europa hasta 2023–24'),source:footballTitlesSource,
-      values:footballTitles.map(([name,value])=>({name:b(name,name),value})) }] :
+    id === 'football-higher-lower' ? footballStats.filter(({stat,period})=>
+      (!filter||filter.stat==='all'||filter.stat===stat)&&(!filter||filter.period==='all'||filter.period===period)) :
     [
       { unit:b('Number of known moons','Número de lunas conocidas'), source:nasa, values:[
         {name:b('Earth','Tierra'),value:1},{name:b('Mars','Marte'),value:2},{name:b('Mercury','Mercurio'),value:0}] },

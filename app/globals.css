@@ -327,3 +327,24 @@ svg { flex-shrink: 0; }
 .jump-orb { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; position: absolute; transform: translateX(-50%); background: #cdaeff; color: #23144a; box-shadow: 0 0 22px #a987e5; }
 .engine-container { display: grid; place-items: center; width: 100%; min-width: 0; }
 .game-cover .text-link { color: #d3bfff; }
+
+/* Football challenge surfaces */
+.club-badge { display:inline-grid; place-items:center; width:2.9rem; height:3.2rem; flex-shrink:0; padding-bottom:.2rem; color:#fff; background:linear-gradient(145deg,var(--club-color),#18213f 92%); border:1px solid #dcdfff65; clip-path:polygon(0 0,100% 0,100% 66%,50% 100%,0 66%); font:700 .7rem var(--sans); letter-spacing:.03em; }
+.route-badges { margin:0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:.55rem; }
+.route-badges li { display:flex; align-items:center; gap:.5rem; }
+.route-badges li:not(:last-child)::after { content:"→"; color:var(--muted); }
+.initial-clues { margin:0; padding-inline-start:1.2rem; line-height:1.5; }
+.field-team { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.2rem; min-width:0; text-align:center; overflow-wrap:anywhere; font-size:clamp(.63rem,2.2vw,.85rem); }
+.field-team .club-badge { width:1.8rem; height:2rem; font-size:.55rem; }
+.football-grid .option { min-height:44px; font-size:clamp(.69rem,2.25vw,.9rem); }
+.option.revealed { border-color:#96774d; }
+.territory-1 { border-color:#358a80!important; }
+.territory-2 { border-color:#9765bc!important; }
+.territory-0 { border-style:dashed; }
+.compare-filters { align-items:end; }
+.compare-filters .field { min-width: min(12rem,100%); }
+.lineup-board { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap:.45rem; }
+.lineup-board .option { display:flex; flex-direction:column; align-items:flex-start; gap:.3rem; min-height:48px; }
+.radar-results { display:grid; padding:0; margin:0; list-style:none; gap:.45rem; }
+.radar-results li { display:grid; padding:.6rem; gap:.45rem; border:1px solid var(--border); border-radius:.65rem; }
+.radar-results progress { width:100%; accent-color:var(--violet); }
