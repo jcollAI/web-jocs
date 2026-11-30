@@ -1,14 +1,19 @@
 import { bilingual as b, type Text } from '../i18n';
+import type { Difficulty } from '../storage';
 import { countries } from './geography';
+import { elementBank } from './quiz-elements';
+import { geographyQuestions } from './quiz-geography';
+import { quiz, type Question, type QuestionTier } from './quiz-model';
+import { earthBank, factBank, generalBank, orbitBank } from './quiz-science';
+import { worldCupBank, worldCupContenders } from './quiz-world-cup';
+
 import { footballers, footballSource, footballTitles, footballTitlesSource } from './football';
 import { modulo, shuffled } from './random';
 import populations from './population-2023.json';
 
+export type { Question } from './quiz-model';
+
 export type Country = { iso: string; flag: string; name: Text; capital: Text };
-export type Question = {
-  id: string; prompt: Text; choices: Text[]; correct: number; explanation: Text; source: string;
-  visual?: string; tier?: number;
-};
 export type Written = { prompt: Text; answer: Text; aliases: string[]; hints: Text[]; detail?: Text; source: string };
 export type Compare = { unit: Text; left: Text; right: Text; a: number; z: number; source: string };
 export type Timeline = { name: Text; year: number; source: string };
@@ -24,31 +29,28 @@ const info = 'https://unstats.un.org/unsd/demographic-social/products/dyb/dyb_20
 const music = 'https://www.britannica.com/art/keyboard-instrument';
 const chemistry = 'https://iupac.org/what-we-do/periodic-table-of-elements/';
 
-function fact(id: string, en: string, es: string, correct: boolean, expl: string, esp: string, source: string): Question {
-  return { id, prompt: b(en,es), choices: [yes,no], correct: correct ? 0 : 1, explanation:b(expl,esp), source };
+function fact(id: string, en: string, es: string, correct: boolean, expl: string, esp: string, source: string, tier: QuestionTier = 0): Question {
+  return { id, prompt: b(en,es), choices: [yes,no], correct: correct ? 0 : 1, explanation:b(expl,esp), source, tier };
 }
 export const facts: Question[] = [
-  fact('venus-day','Venus takes longer to rotate once than it takes to orbit the Sun.','Venus tarda más en completar una rotación que una órbita alrededor del Sol.',true,'Venus rotates in about 243 Earth days and orbits in about 225.','Venus gira en unos 243 días terrestres y orbita en unos 225.',nasa),
+  fact('venus-day','Venus takes longer to rotate once than it takes to orbit the Sun.','Venus tarda más en completar una rotación que una órbita alrededor del Sol.',true,'Venus rotates in about 243 Earth days and orbits in about 225.','Venus gira en unos 243 días terrestres y orbita en unos 225.',nasa,1),
   fact('sun-planet','The Sun is a planet.','El Sol es un planeta.',false,'The Sun is a star.','El Sol es una estrella.',nasa),
   fact('pacific','The Pacific Ocean is larger than the Atlantic Ocean.','El océano Pacífico es más grande que el Atlántico.',true,'The Pacific is Earth’s largest ocean basin.','El Pacífico es la cuenca oceánica más grande de la Tierra.',noaa),
-  fact('keys','A standard modern concert piano has 88 keys.','Un piano de concierto moderno estándar tiene 88 teclas.',true,'The usual range spans 52 white and 36 black keys.','El teclado habitual tiene 52 teclas blancas y 36 negras.',music),
+  fact('keys','A standard modern concert piano has 88 keys.','Un piano de concierto moderno estándar tiene 88 teclas.',true,'The usual range spans 52 white and 36 black keys.','El teclado habitual tiene 52 teclas blancas y 36 negras.',music,1),
   fact('gold','Ag is the chemical symbol for gold.','Ag es el símbolo químico del oro.',false,'Ag means silver. The symbol for gold is Au.','Ag representa la plata. El símbolo del oro es Au.',chemistry),
-  fact('mars','Mars has two known moons.','Marte tiene dos lunas conocidas.',true,'The moons are Phobos and Deimos.','Sus lunas son Fobos y Deimos.',nasa),
-  fact('antarctica','Antarctica is the smallest continent by area.','La Antártida es el continente más pequeño por superficie.',false,'Australia is smaller than Antarctica.','Australia es más pequeña que la Antártida.',earth),
+  fact('mars','Mars has two known moons.','Marte tiene dos lunas conocidas.',true,'The moons are Phobos and Deimos.','Sus lunas son Fobos y Deimos.',nasa,1),
+  fact('antarctica','Antarctica is the smallest continent by area.','La Antártida es el continente más pequeño por superficie.',false,'Australia is smaller than Antarctica.','Australia es más pequeña que la Antártida.',earth,1),
   fact('cap','The capital of Australia is Sydney.','La capital de Australia es Sídney.',false,'Canberra is the capital of Australia.','Canberra es la capital de Australia.',info),
   fact('mercury','Mercury is closer to the Sun than any other planet.','Mercurio está más cerca del Sol que cualquier otro planeta.',true,'Mercury has the innermost planetary orbit.','Mercurio tiene la órbita planetaria más interior.',nasa),
   fact('jupiter','Jupiter is smaller than Neptune.','Júpiter es más pequeño que Neptuno.',false,'Jupiter is the largest planet in the solar system.','Júpiter es el planeta más grande del sistema solar.',nasa),
-  fact('carbon','Carbon has atomic number 6.','El carbono tiene número atómico 6.',true,'Every carbon nucleus contains six protons.','Cada núcleo de carbono contiene seis protones.',chemistry),
-  fact('chile','Chile shares a land border with Brazil.','Chile tiene frontera terrestre con Brasil.',false,'Chile borders Peru, Bolivia and Argentina.','Chile limita con Perú, Bolivia y Argentina.',earth),
+  fact('carbon','Carbon has atomic number 6.','El carbono tiene número atómico 6.',true,'Every carbon nucleus contains six protons.','Cada núcleo de carbono contiene seis protones.',chemistry,1),
+  fact('chile','Chile shares a land border with Brazil.','Chile tiene frontera terrestre con Brasil.',false,'Chile borders Peru, Bolivia and Argentina.','Chile limita con Perú, Bolivia y Argentina.',earth,1),
   fact('moon','Earth’s Moon has phases.','La Luna de la Tierra tiene fases.',true,'We see varying fractions of its sunlit half over its orbit.','Vemos distintas porciones de su mitad iluminada a lo largo de la órbita.',nasa),
   fact('helium','Helium is heavier than oxygen at the atomic level.','El helio pesa más que el oxígeno a nivel atómico.',false,'A helium atom has less mass than an oxygen atom.','Un átomo de helio tiene menos masa que uno de oxígeno.',chemistry),
-  fact('nile','The Nile flows into the Mediterranean Sea.','El Nilo desemboca en el mar Mediterráneo.',true,'It reaches the Mediterranean through its delta in northern Egypt.','Desemboca en el Mediterráneo por su delta en el norte de Egipto.',earth),
-  fact('saturn','Saturn is the only planet that has rings.','Saturno es el único planeta con anillos.',false,'All four giant planets in the solar system have rings.','Los cuatro planetas gigantes del sistema solar tienen anillos.',nasa),
+  fact('nile','The Nile flows into the Mediterranean Sea.','El Nilo desemboca en el mar Mediterráneo.',true,'It reaches the Mediterranean through its delta in northern Egypt.','Desemboca en el Mediterráneo por su delta en el norte de Egipto.',earth,1),
+  fact('saturn','Saturn is the only planet that has rings.','Saturno es el único planeta con anillos.',false,'All four giant planets in the solar system have rings.','Los cuatro planetas gigantes del sistema solar tienen anillos.',nasa,1),
+  ...factBank,
 ];
-
-function quiz(id: string, prompt: Text, choices: Text[], explanation: Text, source: string, tier = 0): Question {
-  return { id, prompt, choices, correct: 0, explanation, source, tier };
-}
 
 export const knowledge = [
   quiz('orange',b('What is the nearest star to Earth?','¿Cuál es la estrella más cercana a la Tierra?'),[b('The Sun','El Sol'),b('Sirius','Sirio'),b('Proxima Centauri','Próxima Centauri'),b('Polaris','Polaris')],b('The Sun is at the center of our solar system.','El Sol está en el centro de nuestro sistema solar.'),nasa),
@@ -59,6 +61,7 @@ export const knowledge = [
   quiz('two',b('What is the second lightest chemical element?','¿Cuál es el segundo elemento químico más ligero?'),[b('Helium','Helio'),b('Hydrogen','Hidrógeno'),b('Lithium','Litio'),b('Beryllium','Berilio')],b('Helium follows hydrogen in the periodic table.','El helio viene después del hidrógeno en la tabla periódica.'),chemistry,2),
   quiz('met',b('Which metallic element has the symbol W?','¿Qué metal tiene el símbolo W?'),[b('Tungsten','Wolframio'),b('Tin','Estaño'),b('Tantalum','Tántalo'),b('Vanadium','Vanadio')],b('W comes from the name wolfram.','La W procede del nombre wolframio.'),chemistry,2),
   quiz('gen',b('Which of these planets has the shortest year?','¿Cuál de estos planetas tiene el año más corto?'),[b('Mercury','Mercurio'),b('Earth','Tierra'),b('Mars','Marte'),b('Saturn','Saturno')],b('Mercury orbits the Sun in about 88 Earth days.','Mercurio orbita el Sol en unos 88 días terrestres.'),nasa),
+  ...generalBank,
 ];
 
 const lineups = [
@@ -82,44 +85,90 @@ function chosen<T>(items: T[], count: number, rng: () => number, day?: number): 
   return Array.from({ length: Math.min(count,items.length) }, (_,index) => items[modulo(day*count+index,items.length)]);
 }
 
-export function questions(id: string, rng: () => number, count: number, day?: number): Question[] {
-  let pool: Question[];
+const quizBanks = new Map<string, Question[]>([
+  ['knowledge-battle',knowledge],
+  ['orbit-logic',orbitBank],
+  ['element-lab',elementBank],
+  ['deep-earth',earthBank],
+  ['world-cup-vault',worldCupBank],
+]);
+
+const preferredTiers: Record<Difficulty, QuestionTier[]> = {
+  easy: [0,1,2],
+  standard: [1,2,0],
+  hard: [2,1,0],
+};
+
+function tieredQuestions(pool: Question[], count: number, rng: () => number, difficulty: Difficulty) {
+  const priority = preferredTiers[difficulty];
+  return shuffled(pool,rng)
+    .sort((a,z) => priority.indexOf(a.tier ?? 0)-priority.indexOf(z.tier ?? 0))
+    .slice(0,count)
+    .sort((a,z) => (a.tier ?? 0)-(z.tier ?? 0));
+}
+
+function lineupQuestions(rng: () => number, difficulty: Difficulty) {
+  return lineups.map(([year,en,es,players],index) => {
+    const related = shuffled(worldCupContenders(Number(year)).filter((team) => team.en !== en),rng);
+    const names = players.split(', ');
+    const clue = difficulty === 'hard' ? [1,2,3,5,6,7].map((position) => names[position]).join(', ') : players;
+    const support = difficulty === 'easy' ? shuffled(lineups.filter((entry) =>
+      entry[1] !== en && !related.some((team) => team.en === entry[1])),rng).slice(0,2).map((entry) => b(entry[1],entry[2])) : [];
+    const choices = [b(en,es),...support,...related].slice(0,4);
+    return quiz('eleven-'+index,b('World Cup final, '+year+' · '+clue,'Final del Mundial, '+year+' · '+clue),
+      choices,b(en+' fielded this starting eleven.',es+' presentó este once inicial.'),fifa);
+  });
+}
+
+function sequenceQuestions(difficulty: Difficulty) {
+  return Array.from({ length:28 },(_,index) => {
+    const start = 2 + index%7;
+    const step = 2 + Math.floor(index/7);
+    const positions = Array.from({length:6},(_,position) => position);
+    let values: number[];
+    let distractors: number[];
+    let explanation: Text;
+    if (difficulty === 'hard') {
+      const evenStep = step;
+      const oddStep = step + 1 + index%2;
+      const oddStart = start+step+6;
+      values = positions.map((position) => position%2 ? oddStart + Math.floor(position/2)*oddStep :
+        start + Math.floor(position/2)*evenStep);
+      distractors = [values[4]+evenStep,values[3]+evenStep,values[3]+2*oddStep];
+      explanation = b('The odd positions add '+evenStep+' each time. The even positions add '+oddStep+', so the next term is '+values[5]+'.',
+        'Los términos de las posiciones impares suman '+evenStep+'. Los de las pares suman '+oddStep+', así que sigue '+values[5]+'.');
+    } else if (difficulty === 'standard' && index%2 === 0) {
+      values = positions.map((position) => start+step*position**2);
+      distractors = [2*values[4]-values[3],values[5]-step,values[5]+step];
+      explanation = b('The differences grow by '+2*step+' each time. The next term is '+values[5]+'.',
+        'Las diferencias aumentan de '+2*step+' en '+2*step+'. El término siguiente es '+values[5]+'.');
+    } else if (difficulty === 'standard') {
+      values = positions.map((position) => start*step**position);
+      distractors = [2*values[4]-values[3],values[5]-1,values[5]+values[4]];
+      explanation = b('Each term is multiplied by '+step+' to get the next one: '+values[5]+'.',
+        'Cada término se multiplica por '+step+' para obtener el siguiente: '+values[5]+'.');
+    } else {
+      values = positions.map((position) => start+step*position);
+      distractors = [values[5]-1,values[5]+1,values[5]+step];
+      explanation = b('Add '+step+' at each step to get '+values[5]+'.','Suma '+step+' en cada paso para obtener '+values[5]+'.');
+    }
+    const prompt = values.slice(0,5).join(' · ')+' · ?';
+    const choices = [values[5],...distractors].map((value) => b(String(value),String(value)));
+    return quiz('sequence-'+index,b(prompt,prompt),choices,explanation,'');
+  });
+}
+
+export function questions(id: string, rng: () => number, count: number, day?: number, difficulty: Difficulty = 'standard'): Question[] {
   if (id === 'flag-master' || id === 'country-shape' || id === 'capital-challenge') {
-    pool = countries.map((country) => {
-      const capital = id === 'capital-challenge';
-      const flag = id === 'flag-master';
-      const answers = (entry: Country) => capital ? entry.capital : entry.name;
-      const choices = [answers(country), ...shuffled(countries.filter((entry) => entry !== country),rng).slice(0,3).map(answers)];
-      const explanation = capital ? b(country.capital.en + ' is the capital listed for ' + country.name.en + '.',
-        country.capital.es + ' es la capital indicada para ' + country.name.es + '.') : country.name;
-      return {
-        id: country.iso, prompt: capital ? b('What is the capital of ' + country.name.en + '?','¿Cuál es la capital de ' + country.name.es + '?') :
-          flag ? b('Which country uses this flag?','¿De qué país es esta bandera?') : b('Which country has this outline?','¿A qué país pertenece esta silueta?'),
-        choices, correct: 0, explanation, source: capital ? info : flag ? 'https://github.com/lipis/flag-icons' : earth,
-        visual: capital ? undefined : flag ? '/flags/' + country.flag + '.svg' : '/shapes/' + country.iso + '.svg',
-      };
-    });
-  } else if (id === 'starting-eleven') {
-    pool = lineups.map(([year,en,es,players],index) => quiz('eleven-'+index,
-      b('World Cup final, '+year+' · '+players,'Final del Mundial, '+year+' · '+players),
-      [b(en,es),...shuffled(lineups.filter((entry)=>entry[1]!==en),rng).slice(0,3).map((entry)=>b(entry[1],entry[2]))],
-      b(en+' fielded this starting eleven.',es+' presentó este once inicial.'),fifa));
-  } else if (id === 'number-sequence') {
-    pool = Array.from({length:28},(_,index) => {
-      const start = 2 + Math.floor(rng()*9);
-      const step = 2 + Math.floor(rng()*6);
-      const values = Array.from({length:6},(_,position) => index%3===0 ? start+step*position : index%3===1 ? start+step*position*position : start*step**position);
-      const correct = values[5];
-      const prompt = values.slice(0,5).join(' · ')+' · ?';
-      return quiz('sequence-'+index,b(prompt,prompt),[correct,correct+step,correct+2*step,correct-step].map((value)=>b(String(value),String(value))),b('Next value: '+correct,'Siguiente valor: '+correct),'');
-    });
-  } else if (id === 'knowledge-battle') {
-    const ordered = chosen(knowledge,count,rng,day).sort((a,z)=>(a.tier??0)-(z.tier??0));
-    return ordered.map((entry)=>reorder(entry,rng));
-  } else {
-    pool = facts;
+    return chosen(geographyQuestions(id,rng,difficulty),count,rng,day).map((question) => reorder(question,rng));
   }
-  return chosen(pool,count,rng,day).map((entry) => reorder(entry,rng));
+  const practice = id === 'starting-eleven' ? lineupQuestions(rng,difficulty) :
+    id === 'number-sequence' ? sequenceQuestions(difficulty) : undefined;
+  if (practice) return chosen(practice,count,rng,day).map((question) => reorder(question,rng));
+
+  const bank = quizBanks.get(id) ?? facts;
+  const selection = day === undefined ? tieredQuestions(bank,count,rng,difficulty) : chosen(bank,count,rng,day);
+  return selection.map((question) => reorder(question,rng));
 }
 
 const movies = [

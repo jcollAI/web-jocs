@@ -1,7 +1,7 @@
 name: Package for Cloudflare Pages
 on:
   push:
-    branches: [codex/cloudflare-pages-package]
+    branches: [codex/cloudflare-quiz-package]
 permissions:
   contents: read
 jobs:
@@ -72,25 +72,25 @@ jobs:
             await expect(page.getByRole('heading', { name: 'The daily arcade.' })).toBeVisible();
             await page.goto('/en/games/');
             const cards = page.locator('.game-card > a');
-            await expect(cards).toHaveCount(30);
+            await expect(cards).toHaveCount(34);
             const english = await cards.evaluateAll((links) => links.map((link) => link.href));
-            assert.equal(new Set(english).size, 30);
+            assert.equal(new Set(english).size, 34);
             for (const url of english) {
               const response = await page.goto(url);
               assert.equal(response?.status(), 200, url);
               await page.getByRole('button', { name: 'Start game' }).click();
               await expect(page.locator('.game-stage .exercise h2')).toBeVisible();
             }
-            console.log('Passed: 30 games launched from the English catalog');
+            console.log('Passed: 34 games launched from the English catalog');
 
             await page.goto('/es/juegos/');
-            await expect(cards).toHaveCount(30);
+            await expect(cards).toHaveCount(34);
             const spanish = await cards.evaluateAll((links) => links.map((link) => link.href));
-            assert.equal(new Set(spanish).size, 30);
+            assert.equal(new Set(spanish).size, 34);
             for (const url of spanish) {
               assert.equal((await page.request.get(url)).status(), 200, url);
             }
-            console.log('Passed: all 30 Spanish game routes resolve');
+            console.log('Passed: all 34 Spanish game routes resolve');
 
             await page.goto('/en/');
             await page.getByRole('link', { name: 'Play the challenge' }).click();
@@ -120,6 +120,36 @@ jobs:
             await expect(phone.getByRole('button', { name: /Quitar de favoritos/ })).toHaveAttribute('aria-pressed', 'true');
             console.log('Passed: mobile layout, search and persisted favorites');
 
+            for (const id of ['orbit-logic','element-lab','deep-earth','world-cup-vault']) {
+              await page.goto('/en/games/' + id + '/');
+              await page.getByLabel('Difficulty').selectOption('hard');
+              await page.getByRole('button', { name: 'Start game' }).click();
+              const stage = page.locator('.game-stage');
+              await expect(stage.locator('.counter')).toHaveText('Round 1 / 7');
+              await expect(stage.locator('.option')).toHaveCount(4);
+              await stage.locator('.option').first().click();
+              await expect(stage.locator('.feedback strong')).toHaveText(/^(Correct|Incorrect)$/);
+              await expect(stage.getByRole('link', { name: 'Source' })).toHaveAttribute('href', /^https:\/\//);
+            }
+            console.log('Passed: all four new games use seven hard rounds and explain the answer');
+
+            await phone.goto('/es/juegos/archivo-del-mundial/');
+            await phone.getByLabel('Dificultad').selectOption('hard');
+            await phone.getByRole('button', { name: 'Empezar partida' }).tap();
+            const spanishQuiz = phone.locator('.game-stage');
+            await expect(spanishQuiz.locator('.counter')).toHaveText('Ronda 1 / 7');
+            await expect(spanishQuiz.locator('.exercise h2')).toContainText('final del Mundial');
+            const options = await spanishQuiz.locator('.option').allTextContents();
+            assert.equal(options.length, 4);
+            assert.ok(options.every((option) => option.includes(' – ')));
+            assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320);
+            const screenshot = await spanishQuiz.screenshot({ type: 'jpeg', quality: 65 });
+            console.log('QUIZ_MOBILE_VISUAL=' + screenshot.toString('base64'));
+            await spanishQuiz.locator('.option').first().tap();
+            await spanishQuiz.getByRole('button', { name: 'Siguiente ronda' }).tap();
+            await expect(spanishQuiz.locator('.counter')).toHaveText('Ronda 2 / 7');
+            console.log('Passed: hard World Cup game fits and responds to touch in Spanish at 320px');
+
             await page.goto('/en/');
             await page.evaluate(() => navigator.serviceWorker.ready);
             const snake = '/en/games/snake/';
@@ -146,7 +176,7 @@ jobs:
           NODE
       - uses: actions/upload-artifact@v4
         with:
-          name: Kivorra-Arcade-Cloudflare
+          name: Kivorra-Arcade-Cloudflare-34-jocs
           path: out/
           if-no-files-found: error
           retention-days: 7
