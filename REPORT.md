@@ -17,7 +17,8 @@
 
 | Àrea | Estat | Abast |
 | --- | --- | --- |
-| Catàleg, cercador i navegació | Implementats i verificats | 30 jocs i sis categories amb rutes EN/ES, mode clar i fosc, navegació mòbil i il·lustracions. |
+| Catàleg, cercador i navegació | Implementats i verificats | 34 jocs i sis categories amb rutes EN/ES, mode clar i fosc, navegació mòbil i il·lustracions. |
+| Qüestionaris | Actualitzats a la branca de revisió | Onze jocs de preguntes. S’hi incorporen quatre temes nous, distractors contextuals i dificultat real per nivells. [Catàleg](docs/CATALOG.md) |
 | Reptes, progrés i compartició | Implementats i verificats | Cinc rotacions UTC, ratxes, favorits, rècords, assoliments locals i targeta de resultats. |
 | Comptes, puntuació i moderació | Implementats i verificats amb dades de prova | Registre i recuperació, exportació i eliminació, importació de progrés, puntuació autoritativa de capitals i futbol i moderació amb auditoria. |
 | Duels | Implementats i verificats amb dades de prova | Dues persones comparen els resultats verificats del dia amb una invitació i classificació privada. Realtime, sistema d'amics i tornejos pendents. |

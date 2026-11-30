@@ -204,7 +204,7 @@ test('preview SEO, manifest, all playable links and disabled external tracking',
   const network=new Set<string>();
   page.on('request',(request)=>network.add(new URL(request.url()).hostname));
   await page.goto('/en/games');
-  await expect(page.locator('.game-card > a')).toHaveCount(30);
+  await expect(page.locator('.game-card > a')).toHaveCount(games.length);
   expect([...network].filter((host)=>host!=='localhost'&&host!=='127.0.0.1')).toEqual([]);
   for(const card of await page.locator('.game-card > a').all()){
     const target=await card.getAttribute('href');

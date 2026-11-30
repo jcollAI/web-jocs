@@ -11,3 +11,10 @@
 **Producte i SEO.** El catàleg és editorial. S'ha habilitat navegació i cercador, mode clar i fosc, resultats, ratxes, favorits, compartició i PWA. Les URLs canòniques i hreflang de producció depenen d'un origen confirmat i de l'activació d'indexació. Per preparar AdSense hi ha una ruta ads.txt i una etiqueta de verificació opcionals. La revisió, la CMP, Analytics i qualsevol activació d'anuncis són pendents.
 
 **Continuació.** Llegeix [TASKS.md](TASKS.md), [DEPLOYMENT.md](DEPLOYMENT.md) i [TESTING.md](TESTING.md). Conserva el nom provisional fins que el titular triï una opció. [Identitat i noms](docs/BRAND.md) · [Recerca de mercat](docs/MARKET.md)
+
+## 30 de novembre de 2026
+
+- El catàleg passa a 34 jocs en anglès i castellà. S’hi afegeixen Orbit Logic, Element Lab, Deep Earth i World Cup Vault.
+- Els set qüestionaris existents canvien de contingut, pistes o distractors amb la dificultat. Els quatre nous incorporen 183 preguntes entre bancs redactats i variants a partir de dades. Bright Rounds i Fact Pulse n’afegeixen 26 més.
+- L’activitat de pràctica i els cinc reptes diaris es mantenen com a recorreguts de convidat. Els jocs afegits desen el progrés al navegador i queden fora dels rànquings verificats.
+- `codex/quiz-upgrade` conté la versió connectada per revisar. `codex/cloudflare-quiz-package` construeix el paquet estàtic de 34 jocs per a Cloudflare Pages, amb indexació desactivada. [Catàleg](docs/CATALOG.md) · [Fonts](DATA-SOURCES.md)
