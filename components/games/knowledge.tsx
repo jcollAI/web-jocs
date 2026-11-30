@@ -5,11 +5,13 @@ import Image from 'next/image';
 import { Check, ChevronRight, Lightbulb, X } from 'lucide-react';
 import { say } from '@/lib/i18n';
 import { comparisons, questions, timelines, written } from '@/lib/games/questions';
-import { clubs, footballers, type ClubId } from '@/lib/games/football';
+import { footballers } from '@/lib/games/football';
+import { footballPeriodLabels, footballStatLabels, footballStats } from '@/lib/games/football-stats';
 import { countries } from '@/lib/games/geography';
 import { modulo, normalize, random, shuffled } from '@/lib/games/random';
 import { roundsByDifficulty, type RunProps } from './types';
 import paths from '@/lib/games/world-map.json';
+import { RouteBadges } from './club-badge';
 
 export function Quiz(run: RunProps) {
   const { game, locale, seed, day, difficulty, onFinish } = run;
@@ -84,7 +86,8 @@ export function WrittenGame({ game, locale, seed, day, difficulty, endless, onFi
   return <div className="exercise">
     <span className="counter">{t('Round','Ronda')} {index+1}{!endless&&' / '+list.length} · {score} pts</span>
     <h2>{t(game.category==='sports' ? 'Name the footballer' : 'Name the film',game.category==='sports' ? 'Identifica al futbolista' : 'Identifica la película')}</h2>
-    <p>{question.prompt[locale]}</p>
+    {question.route?<RouteBadges route={question.route} label={t('Club shields in order','Escudos de clubes en orden')}/>:
+      question.initialClues?<ol className="initial-clues">{question.initialClues.map((clue)=><li key={clue.en}>{clue[locale]}</li>)}</ol>:<p>{question.prompt[locale]}</p>}
     {hints > 0 && <ol className="link-list">{question.hints.slice(0,hints).map((hint,index)=><li key={index}><Lightbulb size={14} style={{display:'inline'}}/> {hint[locale]}</li>)}</ol>}
     {!closed && <form className="form-stack" onSubmit={(event)=>{event.preventDefault();submit();}}>
       <label className="field">{t('Your answer','Tu respuesta')}<input value={value} maxLength={90} onChange={(event)=>setValue(event.target.value)} autoComplete="off" /></label>
@@ -104,7 +107,12 @@ export function WrittenGame({ game, locale, seed, day, difficulty, endless, onFi
 
 export function CompareGame({ game, locale, seed, difficulty, onFinish }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
-  const list = useMemo(()=>comparisons(game.id,random(seed),roundsByDifficulty[difficulty]+2),[game.id,seed,difficulty]);
+  const [stat,setStat]=useState<keyof typeof footballStatLabels>('all');
+  const [period,setPeriod]=useState<keyof typeof footballPeriodLabels>('all');
+  const football=game.id==='football-higher-lower';
+  const periods=(Object.keys(footballPeriodLabels) as (keyof typeof footballPeriodLabels)[])
+    .filter((value)=>value==='all'||footballStats.some((set)=>set.period===value&&(stat==='all'||set.stat===stat)));
+  const list = useMemo(()=>comparisons(game.id,random(seed),roundsByDifficulty[difficulty]+2,{stat,period}),[game.id,seed,difficulty,stat,period]);
   const [index,setIndex] = useState(0);
   const [score,setScore] = useState(0);
   const [higher,setHigher] = useState<boolean>();
@@ -114,6 +122,14 @@ export function CompareGame({ game, locale, seed, difficulty, onFinish }: RunPro
   const number = new Intl.NumberFormat(locale);
   return <div className="exercise">
     <span className="counter">{t('Round','Ronda')} {index+1} / {list.length}</span><h2>{item.unit[locale]}</h2>
+    {football&&index===0&&!reveal&&<div className="row compare-filters">
+      <label className="field">{t('Statistic','Estadística')}<select value={stat} onChange={(e)=>{setStat(e.target.value as typeof stat);setPeriod('all');}}>
+        {(Object.keys(footballStatLabels) as (keyof typeof footballStatLabels)[]).map((value)=><option key={value} value={value}>{footballStatLabels[value][locale]}</option>)}
+      </select></label>
+      <label className="field">{t('Period','Periodo')}<select value={period} onChange={(e)=>setPeriod(e.target.value as typeof period)}>
+        {periods.map((value)=><option key={value} value={value}>{footballPeriodLabels[value][locale]}</option>)}
+      </select></label>
+    </div>}
     <div className="options-grid">
       <div className="stat"><span>{item.left[locale]}</span><strong>{number.format(item.a)}</strong></div>
       <div className="stat"><span>{item.right[locale]}</span><strong>{reveal ? number.format(item.z) : '?'}</strong></div>
@@ -149,59 +165,6 @@ export function OrderGame({ locale, seed, difficulty, onFinish }: RunProps) {
     {checked && <p role="status">{t('Correct order','Orden correcto')} · {solution.map((entry)=>entry.year).join(' → ')}</p>}
     <div>{checked ? <button className="btn primary" onClick={()=>onFinish(score)}>{t('See results','Ver resultados')}</button> :
       <button className="btn primary" type="button" disabled={ordered.length!==list.length} onClick={()=>setChecked(true)}>{t('Check order','Comprobar orden')}</button>}</div>
-  </div>;
-}
-
-const gridRows = ['bar','rma','juv'] as ClubId[];
-const gridCols = ['inter','mil','mun'] as ClubId[];
-
-export function FootballGrid({ locale, seed, difficulty, onFinish }: RunProps) {
-  const t = (en: string, es: string) => say(locale,en,es);
-  const size = difficulty==='easy' ? 2 : 3;
-  const rows = useMemo(()=>shuffled(gridRows,random(seed)).slice(0,size),[size,seed]);
-  const cols = useMemo(()=>shuffled(gridCols,random(seed+1)).slice(0,size),[size,seed]);
-  const [cell,setCell] = useState(0);
-  const [value,setValue] = useState('');
-  const [accepted,setAccepted] = useState<Record<number,string>>({});
-  const [failed,setFailed] = useState(0);
-  const [message,setMessage] = useState('');
-  const allowed = difficulty==='hard' ? 3 : 5;
-  const complete = Object.keys(accepted).length===size**2 || failed>=allowed;
-  function submit() {
-    const guess = normalize(value);
-    if (!guess || accepted[cell] || complete) return;
-    const player = footballers.find((candidate)=>[candidate.name,...candidate.aliases].some((item)=>normalize(item)===guess));
-    if (player && Object.values(accepted).includes(player.name)) {
-      setMessage(t('That player is already in the grid.','Ese jugador ya está en la cuadrícula.'));
-      return;
-    }
-    if (player?.clubs.includes(rows[Math.floor(cell/size)]) && player.clubs.includes(cols[cell%size])) {
-      const next = { ...accepted, [cell]:player.name };
-      setAccepted(next);
-      const nextCell = Array.from({length:size**2},(_,i)=>i).find((position)=>!next[position]);
-      if (nextCell !== undefined) setCell(nextCell);
-      setMessage(t('Correct.','Correcto.'));
-    } else { setFailed(failed+1); setMessage(t('No match in the current player list.','No hay coincidencia en la lista actual de jugadores.')); }
-    setValue('');
-  }
-  return <div className="exercise">
-    <h2>{t('Find the links','Encuentra los cruces')}</h2>
-    <small className="counter">{t('Errors remaining','Fallos restantes')} {allowed-failed}</small>
-    <div className="football-grid" style={{gridTemplateColumns:'repeat('+(size+1)+',minmax(0,1fr))'}}>
-      <span/>{cols.map((club)=><strong key={club}>{clubs[club]}</strong>)}
-      {rows.flatMap((club,r)=>[<strong key={club}>{clubs[club]}</strong>,
-        ...cols.map((col,c)=>{const index=r*size+c;return <button key={club+col} type="button" className={'option '+(accepted[index]?'right':cell===index?'selected':'')} aria-pressed={cell===index} aria-label={clubs[club]+' × '+clubs[col]+(accepted[index]?' · '+accepted[index]:'')}
-          disabled={Boolean(accepted[index])||complete} onClick={()=>setCell(index)}>{accepted[index]??'+'}</button>;})])}
-    </div>
-    {complete ? <div><button className="btn primary" type="button" onClick={()=>onFinish(Object.keys(accepted).length*100)}>{t('See results','Ver resultados')}</button></div> :
-      <form className="form-stack" onSubmit={(event)=>{event.preventDefault();submit();}}>
-        <label className="field">{clubs[rows[Math.floor(cell/size)]]} × {clubs[cols[cell%size]]}
-          <input value={value} maxLength={70} autoComplete="off" onChange={(event)=>setValue(event.target.value)}/>
-        </label>
-        <div className="row"><button className="btn primary" type="submit" disabled={!value.trim()}>{t('Check player','Comprobar jugador')}</button>
-          <button className="btn secondary" type="button" onClick={()=>onFinish(Object.keys(accepted).length*100)}>{t('End run','Terminar partida')}</button></div>
-      </form>}
-    <p role="status">{message}</p>
   </div>;
 }
 

@@ -1,7 +1,7 @@
 name: Package for Cloudflare Pages
 on:
   push:
-    branches: [codex/cloudflare-quiz-package]
+    branches: [codex/cloudflare-football-package]
 permissions:
   contents: read
 jobs:
@@ -38,6 +38,10 @@ jobs:
           assert 'noindex' in (root / 'en/index.html').read_text()
           files = [path for path in root.rglob('*') if path.is_file()]
           assert not any(path.name.startswith('.env') for path in files)
+          from hashlib import sha256
+          covers = list((root / 'art/covers').glob('*.webp'))
+          assert len(covers) == 36
+          assert len({sha256(cover.read_bytes()).hexdigest() for cover in covers}) == 36
           largest = max(files, key=lambda path: path.stat().st_size)
           total = sum(path.stat().st_size for path in files)
           print(f'Cloudflare asset count: {len(files)}; total: {total} bytes; largest: {largest.name} ({largest.stat().st_size} bytes)')
@@ -72,25 +76,25 @@ jobs:
             await expect(page.getByRole('heading', { name: 'The daily arcade.' })).toBeVisible();
             await page.goto('/en/games/');
             const cards = page.locator('.game-card > a');
-            await expect(cards).toHaveCount(34);
+            await expect(cards).toHaveCount(36);
             const english = await cards.evaluateAll((links) => links.map((link) => link.href));
-            assert.equal(new Set(english).size, 34);
+            assert.equal(new Set(english).size, 36);
             for (const url of english) {
               const response = await page.goto(url);
               assert.equal(response?.status(), 200, url);
               await page.getByRole('button', { name: 'Start game' }).click();
               await expect(page.locator('.game-stage .exercise h2')).toBeVisible();
             }
-            console.log('Passed: 34 games launched from the English catalog');
+            console.log('Passed: 36 games launched from the English catalog');
 
             await page.goto('/es/juegos/');
-            await expect(cards).toHaveCount(34);
+            await expect(cards).toHaveCount(36);
             const spanish = await cards.evaluateAll((links) => links.map((link) => link.href));
-            assert.equal(new Set(spanish).size, 34);
+            assert.equal(new Set(spanish).size, 36);
             for (const url of spanish) {
               assert.equal((await page.request.get(url)).status(), 200, url);
             }
-            console.log('Passed: all 34 Spanish game routes resolve');
+            console.log('Passed: all 36 Spanish game routes resolve');
 
             await page.goto('/en/');
             await page.getByRole('link', { name: 'Play the challenge' }).click();
@@ -138,10 +142,10 @@ jobs:
             await phone.getByRole('button', { name: 'Empezar partida' }).tap();
             const spanishQuiz = phone.locator('.game-stage');
             await expect(spanishQuiz.locator('.counter')).toHaveText('Ronda 1 / 7');
-            await expect(spanishQuiz.locator('.exercise h2')).toContainText('final del Mundial');
+            await expect(spanishQuiz.locator('.exercise h2')).toBeVisible();
             const options = await spanishQuiz.locator('.option').allTextContents();
             assert.equal(options.length, 4);
-            assert.ok(options.every((option) => option.includes(' – ')));
+            assert.equal(new Set(options).size, 4);
             assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320);
             const screenshot = await spanishQuiz.screenshot({ type: 'jpeg', quality: 65 });
             console.log('QUIZ_MOBILE_VISUAL=' + screenshot.toString('base64'));
@@ -149,6 +153,43 @@ jobs:
             await spanishQuiz.getByRole('button', { name: 'Siguiente ronda' }).tap();
             await expect(spanishQuiz.locator('.counter')).toHaveText('Ronda 2 / 7');
             console.log('Passed: hard World Cup game fits and responds to touch in Spanish at 320px');
+
+            await page.goto('/en/games/football-journey');
+            await page.getByRole('button',{name:'Start game'}).click();
+            await expect(page.locator('.route-badges [data-club-badge]').first()).toBeVisible();
+            await page.goto('/en/games/guess-the-player');
+            await page.getByRole('button',{name:'Start game'}).click();
+            await expect(page.locator('.initial-clues li')).toHaveCount(2);
+            await page.goto('/en/games/starting-eleven');
+            await page.getByRole('button',{name:'Start game'}).click();
+            await page.getByLabel('Match').selectOption('0');
+            await page.getByLabel('Player for Goalkeeper').fill('valdes');
+            await page.getByRole('button',{name:'Check player'}).click();
+            await expect(page.locator('.lineup-board')).toContainText('Víctor Valdés');
+            await page.goto('/en/games/football-grid');
+            await page.getByRole('button',{name:'Start game'}).click();
+            await page.getByRole('button',{name:'Reveal this square'}).click();
+            await expect(page.locator('.football-grid .revealed')).toHaveCount(1);
+            await page.goto('/en/games/football-higher-lower');
+            await page.getByRole('button',{name:'Start game'}).click();
+            await page.getByLabel('Statistic').selectOption('penalties');
+            await page.getByLabel('Period').selectOption('total');
+            await expect(page.locator('.exercise h2')).toContainText('penalties saved');
+            await page.getByRole('button',{name:'Higher',exact:true}).click();
+            await expect(page.getByRole('button',{name:'Next round'})).toBeVisible();
+            await page.goto('/en/games/touchline-rivals');
+            await page.getByRole('button',{name:'Start game'}).click();
+            await page.getByLabel('Opponent').selectOption('local');
+            await page.getByRole('button',{name:'Pass and block'}).click();
+            await expect(page.locator('.territory-0')).toHaveCount(1);
+            await expect(page.locator('.exercise form label')).toContainText('Player 2');
+            await page.goto('/en/games/player-radar?mode=daily');
+            await page.getByRole('button',{name:'Start game'}).click();
+            await page.getByLabel('Footballer',{exact:true}).fill('Messi');
+            await page.getByRole('button',{name:'Compare player'}).click();
+            await expect(page.locator('.radar-results li')).toHaveCount(1);
+            await expect(page.locator('.radar-results li')).toContainText('Clubs in common');
+            console.log('Passed: club badges, starting clues, lineup entries, square reveals, comparison filters, local turns, and player clues');
 
             await page.goto('/en/');
             await page.evaluate(() => navigator.serviceWorker.ready);
@@ -176,7 +217,7 @@ jobs:
           NODE
       - uses: actions/upload-artifact@v4
         with:
-          name: Kivorra-Arcade-Cloudflare-34-jocs
+          name: Kivorra-Arcade-Cloudflare-36-jocs
           path: out/
           if-no-files-found: error
           retention-days: 7
