@@ -41,3 +41,7 @@ Amb la base de proves configurada en una altra sessió, defineix `KIVORRA_CONNEC
 ## Pendents de prova
 
 Desplegament connectat i recuperació amb correu real, OAuth de Google, flux amb CMP certificada, publicitat aprovada, tots els idiomes, càrrega en volum i recuperació de còpies. No s'han simulat impressions, clics publicitaris ni dades de trànsit.
+
+## Qüestionaris del 30 de novembre
+
+El catàleg de 34 jocs té onze qüestionaris. Les proves unitàries comproven la selecció per nivell en vint llavors, opcions úniques per idioma, recursos visuals, fonts, rotació UTC, capitals amb funcions oficials específiques i les dues progressions alternades. Playwright inicia tots els jocs, completa un Mundial en Difícil amb una resposta incorrecta i comprova el joc de química en castellà amb controls tàctils. El flux de Cloudflare repeteix l'arrencada de jocs sobre l'exportació estàtica i valida les rutes de tots dos idiomes.

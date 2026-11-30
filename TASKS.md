@@ -3,11 +3,13 @@
 ## Implementades i verificades al núvol
 
 - [x] Historial de `main` i `site-preview` pujat a `jcollAI/web-jocs` amb lockfile i flux de verificació actiu. [GitHub Actions](https://github.com/jcollAI/web-jocs/actions/workflows/verify.yml)
-- [x] Trenta jocs de pràctica, sis categories, cinc reptes UTC, cerca i pressupost d'imatges.
+- [x] 34 jocs de pràctica, sis categories, cinc reptes UTC, cerca i pressupost d'imatges.
 - [x] Progrés local amb favorits, resultats, ratxes i jocs recents. Disseny mòbil, anglès i castellà.
 - [x] RLS, validació server-side, rànquings de capitals i futbol, duels privats i moderació d'informes.
 - [x] Registre, confirmació, recuperació, sessió, actualització de perfil, importació de favorits, exportació i eliminació amb dades de prova.
 - [x] Build estàtic convidat publicat com a previsualització privada. Cap contractació.
+
+- [x] Afegir quatre qüestionaris i revisar la dificultat, les alternatives plausibles i les explicacions dels set existents.
 
 ## Implementades parcialment
 
