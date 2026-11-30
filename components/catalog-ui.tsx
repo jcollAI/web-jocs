@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, Award, Clock3, Earth, Flame, Gamepad2, Heart, Lightbulb, Play, Sparkles, Trophy, Type, Volleyball, Zap } from 'lucide-react';
-import { categories, categoryIds, categoryPath, challenges, games, gameById, gamePath, type Category, type Game } from '@/lib/catalog';
+import { categories, categoryIds, categoryPath, challenges, games, gameById, gameCover, gamePath, type Category, type Game } from '@/lib/catalog';
 import { say, type Locale } from '@/lib/i18n';
 import { nextReset, utcDate } from '@/lib/games/random';
 import { streaks, updateArcade, useArcade } from '@/lib/storage';
@@ -27,7 +27,7 @@ export function GameCard({ locale, game }: { locale: Locale; game: Game }) {
   return <article className="game-card">
     <Link href={gamePath(locale, game)}>
       <div className={'game-art art-' + game.art}>
-        <Image src={'/art/' + game.art + '.webp'} alt="" fill sizes="(max-width: 480px) 45vw, (max-width: 940px) 26vw, 17vw" />
+        <Image src={gameCover(game)} alt="" fill sizes="(max-width: 480px) 45vw, (max-width: 940px) 26vw, 17vw" />
         <span className="card-play"><Play size={16} fill="currentColor"/></span>
       </div>
       <div className="game-caption">
