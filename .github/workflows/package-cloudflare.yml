@@ -128,7 +128,7 @@ jobs:
               await expect(stage.locator('.counter')).toHaveText('Round 1 / 7');
               await expect(stage.locator('.option')).toHaveCount(4);
               await stage.locator('.option').first().click();
-              await expect(stage.locator('.feedback strong')).toHaveText(/^(Correct|Incorrect)$/);
+              await expect(stage.locator('.feedback > strong')).toHaveText(/^(Correct|Incorrect)$/);
               await expect(stage.getByRole('link', { name: 'Source' })).toHaveAttribute('href', /^https:\/\//);
             }
             console.log('Passed: all four new games use seven hard rounds and explain the answer');
