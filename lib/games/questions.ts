@@ -170,7 +170,7 @@ const movies = [
 ] as const;
 
 export function written(id: string, rng: () => number, count: number, day?: number): Written[] {
-  const pool = id === 'movie-detective' ? movies.map(([en,es,prompt,promptEs,year,aliases]) => ({
+  const pool: Written[] = id === 'movie-detective' ? movies.map(([en,es,prompt,promptEs,year,aliases]) => ({
     prompt:b(prompt,promptEs), answer:b(en,es), aliases:[...aliases], hints:[b('Original release: '+year,'Estreno original: '+year)], source:'https://www.bfi.org.uk/',
   })) : footballers.map((player) => ({
     prompt: id === 'guess-the-player' ? player.hint : b(player.path.join(' → '),player.path.join(' → ').replaceAll('loan','cesión')),
