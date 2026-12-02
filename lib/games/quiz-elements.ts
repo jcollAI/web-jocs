@@ -41,9 +41,27 @@ const elements = [
   ['Se','Selenium','Selenio'],
   ['Br','Bromine','Bromo'],
   ['Kr','Krypton','Kriptón'],
+  ["Rb", "Rubidium", "Rubidio"],
+  ["Sr", "Strontium", "Estroncio"],
+  ["Y", "Yttrium", "Itrio"],
+  ["Zr", "Zirconium", "Circonio"],
+  ["Nb", "Niobium", "Niobio"],
+  ["Mo", "Molybdenum", "Molibdeno"],
+  ["Tc", "Technetium", "Tecnecio"],
+  ["Ru", "Ruthenium", "Rutenio"],
+  ["Rh", "Rhodium", "Rodio"],
+  ["Pd", "Palladium", "Paladio"],
+  ["Ag", "Silver", "Plata"],
+  ["Cd", "Cadmium", "Cadmio"],
+  ["In", "Indium", "Indio"],
+  ["Sn", "Tin", "Estaño"],
+  ["Sb", "Antimony", "Antimonio"],
+  ["Te", "Tellurium", "Telurio"],
+  ["I", "Iodine", "Yodo"],
+  ["Xe", "Xenon", "Xenón"],
 ].map(([symbol,en,es],index) => ({ symbol, name:b(en,es), number:index+1 }));
 
-const common = new Set(['H','He','C','N','O','F','Ne','Na','Mg','Al','Si','Cl','K','Ca','Fe','Cu','Zn']);
+const common = new Set(['H','He','C','N','O','F','Ne','Na','Mg','Al','Si','Cl','K','Ca','Fe','Cu','Zn','Ag','Sn','I','Xe']);
 const symbolText = (symbol: string) => b(symbol,symbol);
 
 export const elementBank = elements.flatMap((element) => {

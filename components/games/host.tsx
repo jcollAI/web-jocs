@@ -58,7 +58,8 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   const pauseTime=useRef(0);
   const state=useArcade();
   const before=state.results.filter((entry)=>entry.game===game.id&&entry.difficulty===(daily?'standard':difficulty));
-  const best=before.length ? Math.max(...before.map((entry)=>entry.score)) : undefined;
+  const best=state.summary?.records.find((entry)=>entry.game===game.id&&entry.difficulty===(daily?'standard':difficulty))?.best
+    ?? (before.length ? Math.max(...before.map((entry)=>entry.score)) : undefined);
   const Engine=engines[game.engine];
   const gameLink=gamePath(locale,game);
 

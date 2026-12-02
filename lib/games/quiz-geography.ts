@@ -1,6 +1,6 @@
 import { bilingual as b, type Text } from '../i18n';
 import type { Difficulty } from '../storage';
-import { countries } from './geography';
+import { countries, practiceCountries } from './geography';
 import { quiz } from './quiz-model';
 import { shuffled } from './random';
 
@@ -9,6 +9,21 @@ type GeographyQuiz = 'flag-master' | 'country-shape' | 'capital-challenge';
 
 const city = (en: string, es = en) => b(en,es);
 const capitalAlternatives: Record<string, Text[]> = {
+  aut: [city("Graz"),city("Linz"),city("Salzburg")],
+  dnk: [city("Aarhus"),city("Odense"),city("Aalborg")],
+  irl: [city("Cork"),city("Galway"),city("Limerick")],
+  cze: [city("Brno"),city("Ostrava"),city("Plzeň")],
+  hrv: [city("Split"),city("Rijeka"),city("Osijek")],
+  rou: [city("Cluj-Napoca"),city("Timișoara"),city("Iași")],
+  hun: [city("Debrecen"),city("Szeged"),city("Pécs")],
+  ecu: [city("Guayaquil"),city("Cuenca"),city("Machala")],
+  ury: [city("Salto"),city("Paysandú"),city("Maldonado")],
+  gha: [city("Kumasi"),city("Tamale"),city("Sekondi-Takoradi")],
+  sen: [city("Thiès"),city("Saint-Louis"),city("Kaolack")],
+  tun: [city("Sfax"),city("Sousse"),city("Bizerte")],
+  dza: [city("Oran"),city("Constantine"),city("Annaba")],
+  sau: [city("Jeddah"),city("Mecca"),city("Medina")],
+  are: [city("Dubai"),city("Sharjah"),city("Ajman")],
   arg: [city('Córdoba'),city('Rosario'),city('La Plata')],
   aus: [city('Sydney','Sídney'),city('Melbourne'),city('Perth')],
   bra: [city('Rio de Janeiro','Río de Janeiro'),city('São Paulo'),city('Salvador')],
@@ -46,6 +61,11 @@ const capitalAlternatives: Record<string, Text[]> = {
 
 // Colors, striping or a shared motif in the supplied flag illustrations.
 const flagLookalikes: Record<string, string[]> = {
+  aut: ['pol','idn','tha','per'], dnk: ['nor','swe','fin','gbr'], irl: ['ita','ind','nga','fra'],
+  cze: ['pol','fra','tha','gbr'], hrv: ['tha','fra','grc','usa'], rou: ['col','esp','deu','fra'],
+  hun: ['ita','mar','idn','ind'], ecu: ['col','esp','rou','deu'], ury: ['arg','grc','fin','swe'],
+  gha: ['sen','mar','col','deu'], sen: ['gha','ita','nga','prt'], tun: ['tur','mar','chn','can'],
+  dza: ['prt','nga','tun','sau'], sau: ['dza','are','nga','mar'], are: ['egy','sau','ken','mar'],
   arg: ['grc','fin','ind','swe'],
   aus: ['nzl','gbr','usa','grc'],
   bra: ['nga','prt','mex','swe'],
@@ -82,6 +102,11 @@ const flagLookalikes: Record<string, string[]> = {
 };
 
 const outlineGroups = [
+  ['aut','cze','hrv','rou','hun','deu','pol','ita'],
+  ['dnk','irl','gbr','fin','nor','swe'],
+  ['ecu','ury','col','bra','per','arg','chl'],
+  ['gha','sen','tun','dza','nga','mar','egy','zaf'],
+  ['sau','are','egy','dza','mar'],
   ['chl','nor','ita','jpn','nzl','grc'],
   ['arg','chl','per','col','bra','mex'],
   ['can','usa','bra','aus','chn','ind'],
@@ -103,7 +128,7 @@ function capitalChoice(country: Country): Text {
   return country.iso === 'zaf' ? city('Pretoria') : country.capital;
 }
 
-function capitalQuestion(country: Country, rng: () => number, difficulty: Difficulty) {
+function capitalQuestion(country: Country, rng: () => number, difficulty: Difficulty, eligible: Country[]) {
   const southAfrica = country.iso === 'zaf';
   const indonesia = country.iso === 'idn';
   const correct = capitalChoice(country);
@@ -122,22 +147,24 @@ function capitalQuestion(country: Country, rng: () => number, difficulty: Diffic
   const source = southAfrica ? 'https://www.gov.za/about-sa/south-africa-glance-1' :
     'https://unstats.un.org/unsd/demographic-social/products/dyb/dyb_2025/';
   const distractors = alternatives(capitalAlternatives[country.iso] ?? [],
-    countries.filter((entry) => entry !== country).map(capitalChoice),rng,difficulty);
+    eligible.filter((entry) => entry !== country).map(capitalChoice),rng,difficulty);
   return quiz(country.iso,prompt,[correct,...distractors],explanation,source);
 }
 
-export function geographyQuestions(id: GeographyQuiz, rng: () => number, difficulty: Difficulty) {
-  if (id === 'capital-challenge') return countries.map((country) => capitalQuestion(country,rng,difficulty));
+export function geographyQuestions(id: GeographyQuiz, rng: () => number, difficulty: Difficulty, daily = false) {
+  const eligible = daily ? countries : practiceCountries;
+  if (id === 'capital-challenge') return eligible.map((country) => capitalQuestion(country,rng,difficulty,eligible));
 
   const flag = id === 'flag-master';
   const prompt = flag
     ? b('Which country uses this flag?','¿De qué país es esta bandera?')
     : b('Which country has this outline?','¿A qué país pertenece esta silueta?');
   const source = flag ? 'https://github.com/lipis/flag-icons' : 'https://www.naturalearthdata.com/about/terms-of-use/';
-  return countries.map((country) => {
+  return eligible.map((country) => {
+    const groups = daily ? outlineGroups.slice(5) : outlineGroups;
     const related = new Set(flag ? flagLookalikes[country.iso] :
-      outlineGroups.filter((group) => group.includes(country.iso)).flat());
-    const others = countries.filter((entry) => entry !== country);
+      groups.filter((group) => group.includes(country.iso)).flat());
+    const others = eligible.filter((entry) => entry !== country);
     const near = others.filter((entry) => related.has(entry.iso)).map((entry) => entry.name);
     const far = others.filter((entry) => !related.has(entry.iso)).map((entry) => entry.name);
     const choices = [country.name,...alternatives(near,far,rng,difficulty)];

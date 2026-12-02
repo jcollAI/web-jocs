@@ -36,3 +36,22 @@ export const countries: Country[] = [
   ['usa','us','United States','Estados Unidos','Washington, D.C.','Washington D. C.'],
   ['zaf','za','South Africa','Sudáfrica','Pretoria (executive)','Pretoria (ejecutiva)'],
 ].map(([iso, flag, en, es, capital, capitalEs]) => ({ iso, flag, name:b(en,es), capital:b(capital,capitalEs) }));
+
+// Separate pool: ranked v1 and existing UTC challenges retain their original roster.
+export const practiceCountries: Country[] = [...countries, ...[
+  ["aut", "at", "Austria", "Austria", "Vienna", "Viena"],
+  ["dnk", "dk", "Denmark", "Dinamarca", "Copenhagen", "Copenhague"],
+  ["irl", "ie", "Ireland", "Irlanda", "Dublin", "Dublín"],
+  ["cze", "cz", "Czechia", "Chequia", "Prague", "Praga"],
+  ["hrv", "hr", "Croatia", "Croacia", "Zagreb", "Zagreb"],
+  ["rou", "ro", "Romania", "Rumanía", "Bucharest", "Bucarest"],
+  ["hun", "hu", "Hungary", "Hungría", "Budapest", "Budapest"],
+  ["ecu", "ec", "Ecuador", "Ecuador", "Quito", "Quito"],
+  ["ury", "uy", "Uruguay", "Uruguay", "Montevideo", "Montevideo"],
+  ["gha", "gh", "Ghana", "Ghana", "Accra", "Acra"],
+  ["sen", "sn", "Senegal", "Senegal", "Dakar", "Dakar"],
+  ["tun", "tn", "Tunisia", "Túnez", "Tunis", "Túnez"],
+  ["dza", "dz", "Algeria", "Argelia", "Algiers", "Argel"],
+  ["sau", "sa", "Saudi Arabia", "Arabia Saudí", "Riyadh", "Riad"],
+  ["are", "ae", "United Arab Emirates", "Emiratos Árabes Unidos", "Abu Dhabi", "Abu Dabi"],
+].map(([iso,flag,en,es,capital,capitalEs])=>({iso,flag,name:b(en,es),capital:b(capital,capitalEs)}))];

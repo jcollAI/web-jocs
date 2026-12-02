@@ -13,3 +13,7 @@ next-env.d.ts
 supabase/.temp/
 supabase/.branches/
 public/art/covers/
+
+.open-next/
+.wrangler/
+.dev.vars*

@@ -173,3 +173,85 @@ test('two signed-in players can join a private duel and read only their room @co
     for(const actor of actors)await db.auth.admin.deleteUser(actor.id);
   }
 });
+
+test('practice progress syncs between browsers, stays private and retries a failed save @connected',async({page,browser})=>{
+  test.skip(!enabled,'Requires a disposable local Supabase and Mailpit.');
+  test.setTimeout(65000);
+  const db=service();
+  const accounts=[];
+  for(const prefix of ['progress-owner','progress-other']){
+    const email=credentials(prefix);
+    const {data,error}=await db.auth.admin.createUser({email,password,email_confirm:true});
+    expect(error?.message).toBeUndefined();
+    accounts.push({email,id:data.user!.id});
+  }
+  const fresh=await browser.newPage({baseURL:app});
+  const other=await browser.newPage({baseURL:app});
+  try{
+    await signIn(page,accounts[0].email,password);
+    await page.goto('/en/profile');
+    await expect(page.getByText('Practice progress is saved to your account.')).toBeVisible();
+    await page.goto('/en/games/flag-master?mode=daily');
+    const favorite=page.getByRole('button',{name:'Add to favorites · Flag Sprint'});
+    const next=page.getByRole('button',{name:'Next round',exact:true});
+    const endpoint=(response:import('@playwright/test').Response, action:string)=>response.url().endsWith('/api/account/progress')&&
+      response.request().method()==='POST'&&response.request().postDataJSON().action===action;
+    await page.route('**/api/account/progress',async route=>{
+      const req=route.request();
+      if(req.method()==='POST'&&req.postDataJSON().action==='favorite'){
+        await route.fulfill({status:503,json:{error:'unavailable'}});
+        await page.unroute('**/api/account/progress');
+      }else await route.continue();
+    });
+    const retry=page.waitForResponse((response)=>endpoint(response,'favorite')&&response.ok());
+    await favorite.click();
+    await retry;
+    await page.getByRole('button',{name:'Start game',exact:true}).click();
+    for(let i=0;i<5;i++){
+      await page.locator('.game-stage .option').first().click();
+      if(i<4)await next.click();
+    }
+    const saved=page.waitForResponse((response)=>endpoint(response,'result')&&response.ok());
+    await page.getByRole('button',{name:'See results',exact:true}).click();
+    await saved;
+    await expect(page.getByRole('heading',{name:'Run complete'})).toBeVisible();
+
+    await signIn(fresh,accounts[0].email,password);
+    await fresh.goto('/en/profile');
+    await expect(fresh.getByText('Practice progress is saved to your account.')).toBeVisible();
+    await expect(fresh.locator('.stat').filter({hasText:'Runs completed'}).locator('strong')).toHaveText('1');
+    await expect(fresh.locator('.stat').filter({hasText:'Daily streak'}).locator('strong')).toHaveText('1');
+    await expect(fresh.getByRole('heading',{name:'Personal bests'})).toBeVisible();
+    await expect(fresh.locator('.record-list').first().getByRole('link',{name:/Flag Sprint/})).toBeVisible();
+    await fresh.goto('/en/favorites');
+    await expect(fresh.getByRole('button',{name:'Remove from favorites · Flag Sprint'})).toBeVisible();
+    const removed=fresh.waitForResponse((response)=>endpoint(response,'favorite')&&response.ok());
+    await fresh.getByRole('button',{name:'Remove from favorites · Flag Sprint'}).click();
+    await removed;
+    await page.goto('/en/favorites');
+    await expect(page.getByText('Your favorites are empty')).toBeVisible();
+    await expect.poll(async()=> (await (await page.request.get('/api/account/progress')).json()).progress.favorites).toEqual([]);
+
+    await signIn(other,accounts[1].email,password);
+    const second=await other.request.get('/api/account/progress');
+    expect(second.ok()).toBe(true);
+    expect(await second.json()).toMatchObject({account:accounts[1].id,progress:{favorites:[],results:[],visited:[]}});
+    const wrongOwner=await other.request.post('/api/account/progress',{headers:{Origin:app},data:{
+      account:accounts[0].id,action:'favorite',game:'flag-master',saved:true,
+    }});
+    expect(wrongOwner.status()).toBe(409);
+    const rankings=await db.from('ranked_runs').select('id').eq('user_id',accounts[0].id);
+    expect(rankings.data).toEqual([]);
+    await fresh.goto('/en/account');
+    await fresh.getByRole('button',{name:'Sign out',exact:true}).click();
+    await expect(fresh.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
+    expect((await fresh.request.get('/api/account/progress')).status()).toBe(401);
+    await fresh.goto('/en/profile');
+    await expect(fresh.locator('.stat').filter({hasText:'Runs completed'}).locator('strong')).toHaveText('0');
+    await expect(fresh.locator('.record-list')).toHaveCount(0);
+  }finally{
+    await fresh.close();
+    await other.close();
+    for(const {id} of accounts)await db.auth.admin.deleteUser(id);
+  }
+});

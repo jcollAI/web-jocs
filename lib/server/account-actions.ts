@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { isLocale, pagePath, say, type Locale } from '@/lib/i18n';
-import { gameById } from '@/lib/catalog';
+import { guestProgressInput,practiceRow } from './progress';
 import { clearRecovery,validRecovery } from './recovery';
 import { appOrigin, currentUser, privilegedClient, userClient } from './supabase';
 
@@ -80,27 +80,15 @@ export async function accountAction(locale:Locale, _old:FormMessage, form:FormDa
   if(kind.data==='sync'){
     const payload=form.get('state');
     if(typeof payload!=='string'||payload.length>120000)return generic();
-    const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value)=>Number.isFinite(Date.parse(value)));
-    const schema=z.object({
-      favorites:z.array(z.string().refine((id)=>Boolean(gameById(id)))).max(30),
-      results:z.array(z.object({
-        id:z.uuid(), game:z.string().refine((id)=>Boolean(gameById(id))), score:z.number().int().min(0).max(1e6),
-        minutesMs:z.number().int().min(0).max(86400000), time:z.number().int().min(0).max(Date.now()+300000),
-        day:date.optional(), difficulty:z.enum(['easy','standard','hard']),
-      })).max(350),
-    });
-    let state: z.infer<typeof schema>;
-    try{state=schema.parse(JSON.parse(payload));}catch{return generic();}
+    let state: z.infer<typeof guestProgressInput>;
+    try{state=guestProgressInput.parse(JSON.parse(payload));}catch{return generic();}
     const uid=identity.user.id;
     if(state.favorites.length){
       const {error}=await client.from('player_favorites').upsert([...new Set(state.favorites)].map((game)=>({user_id:uid,game})),{ignoreDuplicates:true});
       if(error)return generic();
     }
     if(state.results.length){
-      const {error}=await client.from('practice_results').upsert([...new Map(state.results.map((entry)=>[entry.id,entry])).values()].map((entry)=>({
-        user_id:uid,result_id:entry.id,game:entry.game,score:entry.score,duration_ms:entry.minutesMs,
-        played_at:new Date(entry.time).toISOString(),daily_date:entry.day??null,difficulty:entry.difficulty,
-      })),{ignoreDuplicates:true});
+      const {error}=await client.from('practice_results').upsert([...new Map(state.results.map((entry)=>[entry.id,entry])).values()].map((entry)=>practiceRow(uid,entry)),{ignoreDuplicates:true});
       if(error)return generic();
     }
     return result('Local progress copied to your account.','El progreso local se ha copiado a tu cuenta.',true);

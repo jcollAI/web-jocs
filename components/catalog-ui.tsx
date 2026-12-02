@@ -7,7 +7,7 @@ import { ArrowRight, Award, Check, Clock3, Earth, Flame, Gamepad2, Heart, Lightb
 import { categories, categoryIds, categoryPath, challenges, games, gameById, gameCover, gamePath, type Category, type Game } from '@/lib/catalog';
 import { say, type Locale } from '@/lib/i18n';
 import { nextReset, utcDate } from '@/lib/games/random';
-import { streaks, updateArcade, useArcade } from '@/lib/storage';
+import { streaks, toggleFavorite, updateArcade, useArcade } from '@/lib/storage';
 import { EmptyState } from './shell';
 
 const icons = { sports: Volleyball, geography: Earth, words: Type, trivia: Lightbulb, logic: Sparkles, arcade: Zap } as const;
@@ -17,7 +17,7 @@ export function Favorite({ locale, game, labeled = false }: { locale: Locale; ga
   const label = saved ? say(locale,'Remove from favorites','Quitar de favoritos') : say(locale,'Add to favorites','Añadir a favoritos');
   return <button type="button" className={'favorite ' + (labeled ? 'btn secondary ' : '') + (saved ? 'saved' : '')}
     aria-label={label + ' · ' + game.title[locale]} aria-pressed={saved}
-    onClick={() => updateArcade((state) => ({ ...state, favorites: saved ? state.favorites.filter((id) => id !== game.id) : [...state.favorites, game.id] }))}>
+    onClick={() => toggleFavorite(game.id)}>
     <Heart size={17} fill={saved ? 'currentColor' : 'none'}/>{labeled && label}
   </button>;
 }
@@ -81,7 +81,7 @@ export function DailyCards({ locale }: { locale: Locale }) {
   const doneToday = challenges.filter((challenge) => completed.has(challenge.gameId)).length;
   return <div className="daily-challenges">
     <div className="daily-progress">
-      <label>{say(locale,'Today on this device','Hoy en este dispositivo')}
+      <label>{state.signedIn?say(locale,'Today on your account','Hoy en tu cuenta'):say(locale,'Today on this device','Hoy en este dispositivo')}
         <progress value={doneToday} max={challenges.length}/>
       </label>
       <span>{doneToday}/{challenges.length} {say(locale,'completed','completados')}</span>
@@ -111,31 +111,37 @@ export function Shelf({ locale, shelf, hideEmpty = false }: { locale: Locale; sh
   if (!entries.length && hideEmpty) return null;
   return <section className="home-section">
     <div className="section-head"><h2>{title}</h2></div>
-    {entries.length ? <GameGrid entries={entries.slice(0, shelf === 'recent' ? 6 : 30)} locale={locale} feature={shelf === 'recent'}/> :
+    {entries.length ? <GameGrid entries={entries.slice(0, shelf === 'recent' ? 6 : games.length)} locale={locale} feature={shelf === 'recent'}/> :
       <EmptyState locale={locale} title={say(locale,'Your favorites are empty','Aún no hay favoritos')} description={say(locale,'Use the heart on any game to save it here.','Pulsa el corazón de un juego para guardarlo aquí.')}/>}
   </section>;
 }
 
 export function PersonalStats({ locale }: { locale: Locale }) {
   const state = useArcade();
-  const { current, best } = streaks(state.results);
+  const { current, best } = streaks(state.results,undefined,state.summary?.activeDays);
   const t = (en: string, es: string) => say(locale,en,es);
   const records = games.flatMap((game) => {
+    const aggregate=state.summary?.records.filter((entry)=>entry.game===game.id);
+    if(aggregate)return aggregate.length?[{game,best:Math.max(...aggregate.map((entry)=>entry.best)),played:aggregate.reduce((sum,entry)=>sum+entry.runs,0)}]:[];
     const results = state.results.filter((entry) => entry.game === game.id);
     return results.length ? [{ game, best: Math.max(...results.map((entry) => entry.score)), played: results.length }] : [];
   });
-  const minutes = Math.round(state.results.reduce((total, entry) => total + entry.minutesMs, 0) / 60000);
-  const xp=state.results.length*20+new Set(state.results.flatMap((entry)=>entry.day?[entry.day]:[])).size*30;
+  const runs=state.summary?.records.reduce((sum,entry)=>sum+entry.runs,0)??state.results.length;
+  const minutes = Math.round((state.summary?.minutesMs??state.results.reduce((total, entry) => total + entry.minutesMs, 0)) / 60000);
+  const xp=runs*20+(state.summary?.activeDays.length??new Set(state.results.flatMap((entry)=>entry.day?[entry.day]:[])).size)*30;
   const level=1+Math.floor(Math.sqrt(xp/100));
   const medals=[
-    {label:t('First finish','Primera partida'),earned:state.results.length>=1},
+    {label:t('First finish','Primera partida'),earned:runs>=1},
     {label:t('Three-day streak','Racha de tres días'),earned:best>=3},
     {label:t('Arcade explorer','Explorador del arcade'),earned:new Set(records.map(({game})=>game.category)).size>=4},
   ];
   const date=new Intl.DateTimeFormat(locale,{dateStyle:'medium'});
   return <>
+    {state.signedIn&&<p className="muted" role="status">{state.sync==='saved'?t('Practice progress is saved to your account.','El progreso de práctica se guarda en tu cuenta.'):
+      state.sync==='saving'?t('Saving practice progress…','Guardando el progreso de práctica…'):
+      t('Could not save your latest progress. Keep this tab open; we’ll retry.','No se pudo guardar el último progreso. Mantén esta pestaña abierta; se reintentará.')}</p>}
     <div className="stat-grid">
-      {[[t('Games played','Juegos jugados'), new Set([...state.recent,...state.visited,...state.results.map((row)=>row.game)]).size, Gamepad2], [t('Runs completed','Partidas completadas'), state.results.length, Trophy],
+      {[[t('Games played','Juegos jugados'), new Set([...state.recent,...state.visited,...state.results.map((row)=>row.game)]).size, Gamepad2], [t('Runs completed','Partidas completadas'), runs, Trophy],
         [t('Daily streak','Racha diaria'), current, Flame], [t('Best streak','Mejor racha'), best, Zap], [t('Minutes played','Minutos jugados'), minutes, Clock3], [t('Level','Nivel'),level,Award], ['XP',xp,Sparkles]]
         .map(([label, value, Icon]) => {
           const Symbol = Icon as typeof Flame;

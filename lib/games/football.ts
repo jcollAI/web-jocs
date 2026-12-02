@@ -6,6 +6,8 @@ export const clubs = {
   mun: 'Manchester United', psg: 'Paris Saint-Germain', ars: 'Arsenal', liv: 'Liverpool',
   che: 'Chelsea', bay: 'Bayern Munich', aja: 'Ajax', nap: 'Napoli', man: 'Manchester City',
   atm: 'Atlético Madrid', dor: 'Borussia Dortmund', val: 'Valencia', ben: 'Benfica',
+  por: 'FC Porto', mon: 'Monaco', gal: 'Galatasaray', psv: 'PSV', mar: 'Marseille',
+  par: 'Parma', csk: 'CSKA Sofia',
 } as const;
 export type ClubId = keyof typeof clubs;
 
@@ -48,3 +50,18 @@ export const footballTitles = [
   ['Manchester United',3],['Juventus',2],['Benfica',2],['Celtic',1],
 ] as const;
 export const footballTitlesSource = 'https://www.uefa.com/uefachampionsleague/history/winners/';
+
+// Selected, documented senior clubs in chronological order; not exhaustive career lists.
+export const practiceFootballers = [
+  ...footballers.map((entry)=>({...entry,source:footballSource})),
+  {...player("Hristo Stoichkov",["stoichkov", "hristo"],"CSKA Sofia → FC Barcelona → Parma → FC Barcelona → CSKA Sofia → Al Nassr → Kashiwa Reysol → Chicago Fire → D.C. United",["csk", "bar", "par"],"Bulgarian forward","Delantero búlgaro","He won the Ballon d’Or in 1994.","Ganó el Balón de Oro en 1994."),source:"https://www.fcbarcelona.com/en/football/barca-legends/jugadores/1054352/stoichkov"},
+  {...player("Hugo Sánchez",["hugo sanchez"],"Atlético Madrid → Real Madrid",["atm", "rma"],"Mexican forward","Delantero mexicano","He won five consecutive Spanish league titles at Real Madrid.","Ganó cinco ligas españolas consecutivas con el Real Madrid."),source:"https://www.realmadrid.com/en-US/the-club/history/football-legends/hugo-sanchez/"},
+  {...player("Gheorghe Hagi",["hagi"],"Brescia → FC Barcelona → Galatasaray",["bar", "gal"],"Romanian attacking midfielder","Mediapunta rumano","He won the UEFA Cup with Galatasaray.","Ganó la Copa de la UEFA con el Galatasaray."),source:"https://www.fcbarcelona.com/en/football/barca-legends/players/1054331/hagi"},
+  {...player("George Weah",["weah", "george weah"],"Monaco → Paris Saint-Germain → AC Milan → Manchester City",["mon", "psg", "mil", "man"],"Liberian forward","Delantero liberiano","He played for both Paris Saint-Germain and Manchester City.","Jugó tanto en el Paris Saint-Germain como en el Manchester City."),source:"https://www.mancity.com/features/psg-prog/"},
+  {...player("Didier Drogba",["drogba"],"Guingamp → Marseille → Chelsea → Shanghai Shenhua → Galatasaray → Chelsea",["mar", "che", "gal"],"Ivorian forward","Delantero marfileño","He made more than 100 appearances for Côte d’Ivoire.","Disputó más de 100 partidos con Costa de Marfil."),source:"https://www.didierdrogba.com/en/biographie/index.asp"},
+  {...player("Park Ji-sung",["park ji sung", "ji sung park", "park"],"PSV → Manchester United → Queens Park Rangers",["psv", "mun"],"South Korean midfielder","Centrocampista surcoreano","He played at the 2002 World Cup for South Korea.","Disputó el Mundial de 2002 con Corea del Sur."),source:"https://www.manutd.com/en/news/ji-sung-park-deserving-of-man-utd-acclaim-20-years-on-from-signing"},
+  {...player("Deco",["anderson luis de souza"],"FC Porto → FC Barcelona → Chelsea → Fluminense",["por", "bar", "che"],"Portuguese midfielder","Centrocampista portugués","He won the Champions League with Porto in 2004 and Barcelona in 2006.","Ganó la Liga de Campeones con el Oporto en 2004 y el Barcelona en 2006."),source:"https://www.uefa.com/news/0252-0cd3991e3b1b-5811fc90cbba-1000--former-portugal-midfielder-deco-retires/"},
+  {...player("Ricardo Carvalho",["ricardo carvalho", "carvalho"],"FC Porto → Chelsea → Real Madrid → Monaco",["por", "che", "rma", "mon"],"Portuguese centre-back","Defensa central portugués","He started the 2004 Champions League final for Porto.","Fue titular con el Oporto en la final de la Liga de Campeones de 2004."),source:"https://www.uefa.com/news/0266-118ed0535133-62f15586ab75-1000--portugal-s-top-performers/"},
+  {...player("Vítor Baía",["vitor baia", "baia"],"FC Porto → FC Barcelona → FC Porto",["por", "bar"],"Portuguese goalkeeper","Portero portugués","He represented both Porto and Barcelona in UEFA competition.","Representó al Oporto y al Barcelona en competiciones de la UEFA."),source:"https://www.uefa.com/news/0266-118ed0535133-62f15586ab75-1000--portugal-s-top-performers/"},
+  {...player("José Bosingwa",["bosingwa"],"Boavista → FC Porto → Chelsea",["por", "che"],"Portuguese right-back","Lateral derecho portugués","He played in the Champions League for Boavista, Porto and Chelsea.","Disputó la Liga de Campeones con el Boavista, el Oporto y el Chelsea."),source:"https://www.uefa.com/news/0266-118ed0535133-62f15586ab75-1000--portugal-s-top-performers/"},
+];

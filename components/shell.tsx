@@ -8,7 +8,7 @@ import { ArrowDownToLine, CircleUserRound, Compass, Flame, Gamepad2, Globe2, Hea
 import { brand } from '@/lib/brand';
 import { categories, categoryIds, categoryPath, games, gamePath } from '@/lib/catalog';
 import { langName, pagePath, say, sectionFromPath, type Locale, type Section } from '@/lib/i18n';
-import { updateArcade, useArcade } from '@/lib/storage';
+import { listenForArcadeSession, refreshArcadeAccount, updateArcade, useArcade } from '@/lib/storage';
 
 const languagePath = (pathname: string, current: Locale, target: Locale) => {
   const [, , path, slug] = pathname.split('/');
@@ -25,7 +25,7 @@ const languagePath = (pathname: string, current: Locale, target: Locale) => {
   return pagePath(target, section);
 };
 
-export function Shell({ locale, children }: { locale: Locale; children: React.ReactNode }) {
+export function Shell({ locale, children, connected = false }: { locale: Locale; children: React.ReactNode; connected?:boolean }) {
   const t = (en: string, es: string) => say(locale, en, es);
   const path = usePathname();
   const router = useRouter();
@@ -47,6 +47,21 @@ export function Shell({ locale, children }: { locale: Locale; children: React.Re
   const other = locale === 'en' ? 'es' : 'en';
 
   useEffect(() => { document.documentElement.dataset.theme = state.theme; }, [state.theme]);
+  useEffect(() => {
+    if(!connected)return;
+    const refresh=()=>void refreshArcadeAccount();
+    refresh();
+    window.addEventListener('focus',refresh);
+    window.addEventListener('pageshow',refresh);
+    window.addEventListener('online',refresh);
+    window.addEventListener('storage',listenForArcadeSession);
+    return ()=>{
+      window.removeEventListener('focus',refresh);
+      window.removeEventListener('pageshow',refresh);
+      window.removeEventListener('online',refresh);
+      window.removeEventListener('storage',listenForArcadeSession);
+    };
+  },[connected]);
   useEffect(() => {
     if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => undefined);

@@ -141,7 +141,7 @@ type Tile={owner:0|Side;player?:Player};
 export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const size=difficulty==='easy'?2:3;
-  const {rows,cols,cells}=useMemo(()=>crossingBoard(seed,size),[seed,size]);
+  const {rows,cols,cells}=useMemo(()=>crossingBoard(seed,size,day!==undefined),[seed,size,day]);
   const [local,setLocal]=useState(false);
   const [board,setBoard]=useState<Record<number,Tile>>({});
   const [side,setSide]=useState<Side>(1);
@@ -194,12 +194,12 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
     if(board[cell]||complete||(timed&&playedAt-startedAt>=reserves[side-1]))return;
     const fixed:Record<number,Player>={};
     Object.entries(board).forEach(([i,tile])=>{if(tile.player)fixed[Number(i)]=tile.player;});
-    const player=pass?undefined:playersFor(cells[cell]).find((p)=>playerMatches(p,value));
+    const player=pass?undefined:playersFor(cells[cell],day!==undefined).find((p)=>playerMatches(p,value));
     if(player&&Object.values(fixed).some((p)=>p.name===player.name)){
       setMessage(t('That player has already been used.','Ese jugador ya se ha usado.'));
       return;
     }
-    const solution=player?solveCrossing(cells,{...fixed,[cell]:player}):solveCrossing(cells,fixed);
+    const solution=player?solveCrossing(cells,{...fixed,[cell]:player},day!==undefined):solveCrossing(cells,fixed,day!==undefined);
     if(player&&!solution){
       setMessage(t('That answer would leave another space without a solution.','Esa respuesta dejaría otra zona sin solución.'));
       return;
