@@ -23,8 +23,8 @@ export function GameActivity({locale,gameId,secondary=false}:{locale:Locale;game
     job.current=controller;setBusy(true);
     try {
       const response=await fetch('/api/game-activity?'+new URLSearchParams({game:gameId,page:String(pageNumber)}),{signal:controller.signal,cache:'no-store'});
-      const data=response.ok?await response.json() as Listing:null;
-      if(!controller.signal.aborted)setState(data);
+      const data=response.ok?await response.json():null;
+      if(!controller.signal.aborted)setState(Array.isArray(data?.rankings)?data as Listing:null);
     }catch{if(!controller.signal.aborted)setState(null);}
     finally{if(!controller.signal.aborted)setBusy(false);}
   },[gameId]);

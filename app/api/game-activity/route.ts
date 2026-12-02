@@ -18,7 +18,7 @@ export async function GET(request:NextRequest){
   if(!game.success||!gameById(game.data))return apiResult({error:'missing'},404);
   if(!page.success)return apiResult({error:'invalid'},400);
   const sql=db();
-  if(!sql)return apiResult({error:'unavailable'},503);
+  if(!sql)return apiResult({enabled:false});
   try{
     const [result]=await sql`select public.get_game_activity(${game.data},${page.data}) as listing`;
     const {rows,total,page:effectivePage}=result.listing;
@@ -35,10 +35,10 @@ export async function POST(request:NextRequest){
   if(!data)return apiResult({error:'invalid'},400);
   if(!gameById(data.game))return apiResult({error:'missing'},404);
   const sql=db();
-  if(!sql)return apiResult({error:'unavailable'},503);
+  if(!sql)return apiResult({enabled:false});
   try{
     const user=await currentUser();
-    if(!user)return apiResult({error:'signin'},401);
+    if(!user)return data.action==='start'?apiResult({token:null}):apiResult({error:'signin'},401);
     if(data.action==='start'){
       const [row]=await sql`select public.start_game_activity(${user.id}::uuid,${data.game},${received}::timestamptz) as token`;
       return row?.token?apiResult({token:row.token}):apiResult({error:'unavailable'},503);
