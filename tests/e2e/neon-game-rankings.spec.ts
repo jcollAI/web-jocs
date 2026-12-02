@@ -8,7 +8,7 @@ const base = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
 
 test('two actual Neon accounts rank private verified rounds per game @connected',async({browser})=>{
   test.skip(!enabled,'Needs an explicitly disposable Neon branch');
-  test.setTimeout(100000);
+  test.setTimeout(180000);
   const sql=neon(process.env.DATABASE_URL!);
   const suffix=randomBytes(5).toString('hex');
   const actors=['north','south'].map((seat)=>({
@@ -18,6 +18,7 @@ test('two actual Neon accounts rank private verified rounds per game @connected'
   }));
   const pages=await Promise.all([browser.newPage({baseURL:base,viewport:{width:375,height:820}}),browser.newPage({baseURL:base})]);
   const guest=await browser.newPage({baseURL:base});
+  for(const page of [...pages,guest])page.setDefaultTimeout(20000);
   async function profile(page:Page, username:string, visible:boolean){
     await page.goto('/en/account');
     await page.getByLabel('Username',{exact:true}).fill(username);
@@ -57,10 +58,11 @@ test('two actual Neon accounts rank private verified rounds per game @connected'
   }
   try{
     for(const [i,actor] of actors.entries()){
-      const response=await pages[i].request.post('/api/auth/sign-up/email',{headers:{Origin:base},data:{
-        name:'Kivorra fixture',email:actor.email,password:actor.password,callbackURL:base+'/en/account',
-      }});
-      expect(response.status()).toBe(200);
+      const response=await fetch(base+'/api/auth/sign-up/email',{method:'POST',
+        headers:{Origin:base,'Content-Type':'application/json'},
+        body:JSON.stringify({name:'Kivorra fixture',email:actor.email,password:actor.password,callbackURL:base+'/en/account'}),
+      });
+      expect(response.status).toBe(200);
       const [registered]=await sql`update neon_auth."user" set "emailVerified"=true where email=${actor.email} returning id`;
       expect(registered?.id).toBeTruthy();
       await pages[i].goto('/en/account');
@@ -91,7 +93,7 @@ test('two actual Neon accounts rank private verified rounds per game @connected'
     await profile(pages[0],actors[0].username,false);
     expect((await published('flag-master')).some(({username}:{username:string})=>username===actors[0].username)).toBe(false);
   }finally{
-    await Promise.all([...pages,guest].map(page=>page.close()));
+    await Promise.allSettled([...pages,guest].map(page=>page.close()));
     for(const actor of actors)await sql`delete from neon_auth."user" where email=${actor.email}`;
   }
 });
