@@ -1,15 +1,36 @@
 import { expect,test,devices } from '@playwright/test';
 
-test('game pages explain which scores are verified and keep unsupported arcade games available',async({page})=>{
+test('game pages offer either a verified score or an automatic participation leaderboard',async({page})=>{
   await page.route(/\/api\/game-ranking\?game=(?:number-sequence|capital-challenge)&page=1$/,route=>route.fulfill({
     json:{rankings:[],page:1,total:0,playable:false},
   }));
   await page.goto('/en/games/capital-challenge');
   const leaderboard=page.getByRole('region',{name:'Game leaderboard'});
   await expect(leaderboard.getByRole('link',{name:'Play the verified round'})).toHaveAttribute('href','/en/rankings?challenge=world');
+  const token='00000000-0000-4000-8000-000000000033';
+  let saved=false;
+  await page.route(/\/api\/game-activity(?:\?game=snake&page=1)?$/,route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:{page:1,total:saved?1:0,rankings:saved?[
+      {username:'Player-0fe45abcdef0',place:1,gamesPlayed:1,durationMs:4200},
+    ]:[]}});
+    const body=route.request().postDataJSON();
+    expect(body.game).toBe('snake');
+    if(body.action==='start'){
+      expect(body).toEqual({action:'start',game:'snake'});
+      return route.fulfill({json:{token}});
+    }
+    expect(body).toEqual({action:'finish',game:'snake',token});
+    saved=true;
+    return route.fulfill({json:{saved:true}});
+  });
   await page.goto('/en/games/snake');
-  await expect(leaderboard).toContainText('Public rankings are not available for this game yet');
-  await expect(page.getByRole('button',{name:'Start game'})).toBeEnabled();
+  await expect(leaderboard).toContainText('Verified scores are not available for this game yet');
+  await page.getByRole('button',{name:'Start game'}).click();
+  await page.getByRole('button',{name:'End run'}).click();
+  const participant=leaderboard.getByRole('listitem').filter({hasText:'Player-0fe45abcdef0'});
+  await expect(participant).toContainText('Recorded games');
+  await expect(participant).toContainText('4 s');
+  await expect(participant).not.toContainText('Correct answers');
 });
 
 test('320px game entry shows a pseudonym and verified stats during a full ranked play flow',async({browser,baseURL})=>{

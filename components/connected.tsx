@@ -24,6 +24,7 @@ export function AccountForm({ locale,mode,google,token }: { locale:Locale;mode:'
   },[mode]);
   return <div className="prose-panel">
     <h2>{label}</h2>
+    {(mode==='signup'||mode==='signin'&&google)&&<p>{t('Your game counts, session time and verified scores appear automatically on public leaderboards under a generated alias. Your email, private profile and full practice history stay private.','Tu número de partidas, tiempo de sesión y puntuaciones verificadas aparecen automáticamente en las clasificaciones públicas con un alias generado. Tu correo, perfil privado e historial completo de práctica no se publican.')}</p>}
     <form className="form-stack" action={action}>
       <input type="hidden" name="action" value={mode}/>
       {mode!=='reset'&&<label className="field">{t('Email','Correo electrónico')}<input type="email" name="email" maxLength={254} required autoComplete="email"/></label>}
@@ -45,18 +46,19 @@ export function AccountForm({ locale,mode,google,token }: { locale:Locale;mode:'
   </div>;
 }
 
-export function ProfileForm({ locale, profile }: { locale:Locale;profile?: {username:string;avatar:string;ranking_visible:boolean} }){
+export function ProfileForm({ locale, profile, rankingAlias }: { locale:Locale;profile?: {username:string;avatar:string}; rankingAlias?:string }){
   const t=tFor(locale);
   const [message,action,pending]=useActionState(accountAction.bind(null,locale),initial);
   return <div className="prose-panel">
-    <h2>{t('Public profile','Perfil público')}</h2>
+    <h2>{t('Your profile','Tu perfil')}</h2>
+    <p>{t('Your game counts, session time and verified results appear under your generated alias. Your username, avatar and full practice history stay private.','Tu número de partidas, tiempo de sesión y resultados verificados aparecen con tu alias generado. Tu nombre de usuario, avatar e historial completo de práctica no se publican.')}</p>
+    {rankingAlias&&<p>{t('Your ranking alias:','Tu alias en la clasificación:')} <strong>{rankingAlias}</strong></p>}
     <form className="form-stack" action={action}>
       <input type="hidden" name="action" value="profile"/>
       <label className="field">{t('Username','Nombre de usuario')}<input name="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" defaultValue={profile?.username} required/></label>
       <label className="field">{t('Avatar','Avatar')}<select name="avatar" defaultValue={profile?.avatar??'bolt'}>
         <option value="bolt">{t('Bolt','Rayo')}</option><option value="planet">{t('Planet','Planeta')}</option><option value="spark">{t('Spark','Chispa')}</option><option value="moon">{t('Moon','Luna')}</option>
       </select></label>
-      <label className="confirm-line"><input type="checkbox" name="ranking" defaultChecked={profile?.ranking_visible}/>{t('Show my username and verified scores on public leaderboards.','Mostrar mi nombre y mis puntuaciones verificadas en las clasificaciones públicas.')}</label>
       <button className="btn primary" type="submit" disabled={pending}>{t('Save profile','Guardar perfil')}</button>
     </form>
     {message.text&&<p role="status" className={message.ok?'success-text':'error-text'}>{message.text}</p>}

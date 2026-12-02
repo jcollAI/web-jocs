@@ -74,9 +74,9 @@ export async function accountAction(locale:Locale, _old:FormMessage, form:FormDa
     const avatar=z.enum(['bolt','planet','spark','moon']).safeParse(form.get('avatar'));
     if(!username.success||!avatar.success)return result('Use 3–24 letters, digits or underscores.','Usa entre 3 y 24 letras, números o guiones bajos.');
     try{
-      await playerQueries(user.id,(sql)=>[sql`insert into public.profiles(id,username,avatar,ranking_visible)
-        values (${user.id},${username.data},${avatar.data},${form.get('ranking')==='on'})
-        on conflict (id) do update set username=excluded.username, avatar=excluded.avatar, ranking_visible=excluded.ranking_visible`]);
+      await playerQueries(user.id,(sql)=>[sql`insert into public.profiles(id,username,avatar)
+        values (${user.id},${username.data},${avatar.data})
+        on conflict (id) do update set username=excluded.username, avatar=excluded.avatar`]);
     }catch(error){
       if((error as {code?:string}).code==='23505')return result('That username is taken.','Ese nombre de usuario ya está en uso.');
       return generic();

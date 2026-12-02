@@ -6,9 +6,9 @@ const enabled = process.env.KIVORRA_CONNECTED_E2E === 'true'
   && process.env.KIVORRA_NEON_TEST_FIXTURES === 'I-OWN-A-DISPOSABLE-NEON-BRANCH';
 const base = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
 
-test('two actual Neon accounts rank private verified rounds per game @connected',async({browser})=>{
+test('two Neon accounts rank automatically in distinct games and under anonymous aliases @connected',async({browser})=>{
   test.skip(!enabled,'Needs an explicitly disposable Neon branch');
-  test.setTimeout(180000);
+  test.setTimeout(240000);
   const sql=neon(process.env.DATABASE_URL!);
   const suffix=randomBytes(5).toString('hex');
   const actors=['north','south'].map((seat)=>({
@@ -16,13 +16,14 @@ test('two actual Neon accounts rank private verified rounds per game @connected'
     username:seat+'_'+suffix,
     password:'Disposable!'+randomBytes(12).toString('hex'),
   }));
+  const aliases:string[]=[];
   const pages=await Promise.all([browser.newPage({baseURL:base,viewport:{width:375,height:820}}),browser.newPage({baseURL:base})]);
   const guest=await browser.newPage({baseURL:base});
   for(const page of [...pages,guest])page.setDefaultTimeout(20000);
-  async function profile(page:Page, username:string, visible:boolean){
+  async function profile(page:Page, username:string){
     await page.goto('/en/account');
     await page.getByLabel('Username',{exact:true}).fill(username);
-    await page.getByLabel('Show my username',{exact:false}).setChecked(visible);
+    await expect(page.getByLabel('Show my username',{exact:false})).toHaveCount(0);
     await page.getByRole('button',{name:'Save profile'}).click();
     await expect(page.getByText('Profile saved.',{exact:true})).toBeVisible();
   }
@@ -48,10 +49,17 @@ test('two actual Neon accounts rank private verified rounds per game @connected'
     }
     const [stored]=await sql`select questions from public.quiz_ranked_runs where id=${view.id}::uuid`;
     for(let i=0;i<5;i++){
-      const expected=stored.questions[i].correct as number;
-      const option=i<correctAnswers?expected:(expected+1)%stored.questions[i].choices.length;
       await page.waitForTimeout(375);
-      await panel.locator('.option').nth(option).click();
+      const question=stored.questions[i];
+      if(question.input==='written'){
+        if(i===0)expect(Object.keys(view.question).sort()).toEqual(['input','prompt']);
+        await panel.getByLabel('Your answer').fill(i<correctAnswers?question.accepted[0]:'A completely wrong answer');
+        await panel.getByRole('button',{name:'Submit answer'}).click();
+      }else{
+        const expected=question.correct as number;
+        const option=i<correctAnswers?expected:(expected+1)%question.choices.length;
+        await panel.locator('.option').nth(option).click();
+      }
       await panel.getByRole('button',{name:i===4?'See result':'Next ranked question'}).click();
     }
     await expect(panel.getByText(correctAnswers+'/5 correct · '+correctAnswers*100+' pts')).toBeVisible();
@@ -70,28 +78,50 @@ test('two actual Neon accounts rank private verified rounds per game @connected'
       await pages[i].getByLabel('Password',{exact:true}).fill(actor.password);
       await pages[i].getByRole('button',{name:'Sign in',exact:true}).click();
       await expect(pages[i].getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
-      await profile(pages[i],actor.username,true);
+      aliases[i]=(await pages[i].getByText(/^Player-[0-9a-f]{20}$/).textContent())!;
+      if(i===0)await profile(pages[i],actor.username);
     }
     await play(pages[0],'flag-master',5);
     await play(pages[1],'flag-master',2);
     await play(pages[1],'population-battle',4);
+    await play(pages[1],'movie-detective',3);
+    const arcade=pages[0];
+    await arcade.goto('/en/games/snake');
+    const start=arcade.waitForResponse(r=>r.url().endsWith('/api/game-activity')&&r.request().method()==='POST'
+      &&r.request().postDataJSON().action==='start');
+    await arcade.getByRole('button',{name:'Start game'}).click();
+    expect((await start).status()).toBe(200);
+    await arcade.waitForTimeout(300);
+    await arcade.getByRole('button',{name:'End run'}).click();
+    const board=arcade.getByRole('region',{name:'Game leaderboard'});
+    const participant=board.getByRole('listitem').filter({hasText:aliases[0]});
+    await expect(participant).toContainText('Recorded games');
+    await expect(participant).not.toContainText('Correct answers');
+    const activity=await (await guest.request.get('/api/game-activity?game=snake')).json();
+    expect(activity.rankings).toMatchObject([{username:aliases[0],gamesPlayed:1}]);
+    expect(activity.rankings[0].durationMs).toBeGreaterThan(250);
+    expect(Object.keys(activity.rankings[0]).sort()).toEqual(['durationMs','gamesPlayed','place','username']);
     const published=async(game:string)=>(await (await guest.request.get('/api/game-ranking?game='+game)).json()).rankings;
     const flags=await published('flag-master');
-    const ourFlags=flags.filter(({username}:{username:string})=>actors.some(a=>a.username===username));
+    const ourFlags=flags.filter(({username}:{username:string})=>aliases.includes(username));
     expect(ourFlags).toMatchObject([
-      { username:actors[0].username,gamesPlayed:1,correctAnswers:5,bestScore:500 },
-      { username:actors[1].username,gamesPlayed:1,correctAnswers:2,bestScore:200 },
+      { username:aliases[0],gamesPlayed:1,correctAnswers:5,bestScore:500 },
+      { username:aliases[1],gamesPlayed:1,correctAnswers:2,bestScore:200 },
     ]);
     for(const row of ourFlags){
       expect(row.durationMs).toBeGreaterThan(1500);
       expect(Object.keys(row).sort()).toEqual(['bestScore','correctAnswers','durationMs','gamesPlayed','place','username']);
     }
     const people=await published('population-battle');
-    expect(people.filter(({username}:{username:string})=>actors.some(a=>a.username===username))).toMatchObject([
-      { username:actors[1].username,gamesPlayed:1,correctAnswers:4 },
+    expect(people.filter(({username}:{username:string})=>aliases.includes(username))).toMatchObject([
+      { username:aliases[1],gamesPlayed:1,correctAnswers:4 },
     ]);
-    await profile(pages[0],actors[0].username,false);
-    expect((await published('flag-master')).some(({username}:{username:string})=>username===actors[0].username)).toBe(false);
+    await profile(pages[0],'changed_'+suffix);
+    expect((await published('flag-master')).filter(({username}:{username:string})=>aliases.includes(username))).toEqual(ourFlags);
+    for(const actor of actors){
+      expect(JSON.stringify(flags)).not.toContain(actor.email);
+      expect(JSON.stringify(flags)).not.toContain(actor.username);
+    }
   }finally{
     await Promise.allSettled([...pages,guest].map(page=>page.close()));
     for(const actor of actors)await sql`delete from neon_auth."user" where email=${actor.email}`;

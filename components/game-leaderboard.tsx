@@ -6,8 +6,9 @@ import Image from 'next/image';
 import { Shield, Trophy } from 'lucide-react';
 import { GAME_LEADERBOARD_LIMIT, GAME_RANKED_ROUNDS, gameRankingMode, type GameRankingRow, type GameQuizFeedback, type GameQuizView } from '@/lib/games/leaderboard';
 import { pagePath, say, type Locale } from '@/lib/i18n';
+import { formatDuration } from './game-activity';
 
-type Input={action:'start'}|{action:'answer';run:string;round:number;choice:number};
+type Input={action:'start'}|({action:'answer';run:string;round:number}&({choice:number}|{guess:string}|{order:number[]}));
 type Listing={status:'loading'|'unavailable'|'ready';rows:GameRankingRow[];rankedRound?:boolean;page:number;total:number};
 
 export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
@@ -18,6 +19,8 @@ export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
   const [feedback,setFeedback]=useState<GameQuizFeedback>();
   const [error,setError]=useState<string>();
   const [busy,setBusy]=useState(false);
+  const [guess,setGuess]=useState('');
+  const [order,setOrder]=useState<number[]>([]);
   const [loadingPage,setLoadingPage]=useState(false);
   const pagesBusy=useRef(false);
   const busyRef=useRef(false);
@@ -52,7 +55,7 @@ export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
       const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({...input,game:gameId})});
       const data=await response.json();
-      if(response.ok){setView(data.view);setFeedback(data.feedback);if(data.view?.state==='complete')void refresh();}
+      if(response.ok){setView(data.view);setFeedback(data.feedback);setGuess('');setOrder([]);if(data.view?.state==='complete')void refresh();}
       else setError(data.error??'unavailable');
     }catch{setError('unavailable');}
     finally{busyRef.current=false;setBusy(false);}
@@ -65,19 +68,14 @@ export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
     finally{pagesBusy.current=false;setLoadingPage(false);}
   }
   const lastPage=Math.max(1,Math.ceil(listing.total/GAME_LEADERBOARD_LIMIT));
-  function duration(milliseconds:number){
-    const seconds=Math.floor(milliseconds/1000);
-    if(seconds===0)return '< 1 s';
-    const hours=Math.floor(seconds/3600), mins=Math.floor(seconds/60)%60, secs=seconds%60;
-    return hours>0?`${hours} h ${mins} min`:mins>0?`${mins} min ${secs} s`:`${secs} s`;
-  }
+
 
   return <section className="prose-panel game-leaderboard" aria-labelledby="game-ranking-title">
     <h2 id="game-ranking-title"><Trophy size={21} aria-hidden="true"/> {t('Game leaderboard','Clasificación del juego')}</h2>
     {!mode?<p>{t('Public rankings are not available for this game yet. Practice results stay separate.','Este juego todavía no tiene clasificación pública. Los resultados de práctica se guardan por separado.')}</p>:
       <>
-        <p>{t('Players who opted in, ordered by best verified score, then total correct answers. Play time is measured by the server, including time between answers.',
-          'Jugadores con perfil público, ordenados por su mejor puntuación verificada y luego por aciertos totales. El servidor mide el tiempo, incluida la espera entre respuestas.')}</p>
+        <p>{t('Players appear automatically under an anonymous alias, ordered by best verified score, then total correct answers. Play time is measured by the server, including time between answers.',
+          'Los jugadores aparecen automáticamente con un alias anónimo y se ordenan por su mejor puntuación verificada y luego por aciertos totales. El servidor mide el tiempo, incluida la espera entre respuestas.')}</p>
         {listing.status==='loading'?<p role="status">{t('Loading verified scores…','Cargando puntuaciones verificadas…')}</p>:
           listing.status==='unavailable'?<p role="status">{t('Online scores are currently unavailable. You can still practice above.','Las puntuaciones en línea no están disponibles ahora. Puedes seguir practicando arriba.')}</p>:
           <>
@@ -88,7 +86,7 @@ export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
                   <dl>
                     <div><dt>{t('Best score','Mejor puntuación')}</dt><dd>{row.bestScore.toLocaleString(locale)} pts</dd></div>
                     <div><dt>{t('Games played','Partidas jugadas')}</dt><dd>{row.gamesPlayed.toLocaleString(locale)}</dd></div>
-                    <div><dt>{t('Time played','Tiempo jugado')}</dt><dd>{duration(row.durationMs)}</dd></div>
+                    <div><dt>{t('Time played','Tiempo jugado')}</dt><dd>{formatDuration(row.durationMs)}</dd></div>
                     <div><dt>{t('Correct answers','Aciertos')}</dt><dd>{row.correctAnswers.toLocaleString(locale)}</dd></div>
                   </dl>
                 </div>
@@ -103,7 +101,7 @@ export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
               </button>
             </div>}
 
-            <p>{t('Sign in to enter a verified round. To appear here, enable public rankings in your account. Practice never counts.','Inicia sesión para jugar una ronda verificada. Para aparecer aquí, activa las clasificaciones públicas en tu cuenta. La práctica no cuenta.')}</p>
+            <p>{t('Sign in to enter a verified round. Practice scores do not count in this competitive leaderboard.','Inicia sesión para jugar una ronda verificada. Los resultados de práctica no cuentan en esta clasificación competitiva.')}</p>
             {mode!=='quiz'?<Link className="btn primary" href={pagePath(locale,'rankings')+'?challenge='+mode}>
               <Shield size={16} aria-hidden="true"/>{t('Play the verified round','Jugar la ronda verificada')}
             </Link>:listing.rankedRound&&!view?<button className="btn primary" type="button" disabled={busy} onClick={()=>void send({action:'start'})}>
@@ -127,7 +125,25 @@ export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
                 view.state==='expired'?t('Attempt expired','Intento caducado'):view.question?.prompt[locale]}</h3>
               {view.state==='complete'?<p>{view.correctAnswers}/{GAME_RANKED_ROUNDS} {t('correct','aciertos')} · {view.correctAnswers*100} pts</p>:
                 view.state==='expired'?<p>{t('A new round starts at 00:00 UTC.','La siguiente ronda empieza a las 00:00 UTC.')}</p>:
-                <>
+                view.question?.input==='written'?<form className="form-stack" onSubmit={event=>{
+                  event.preventDefault();
+                  if(guess.trim())void send({action:'answer',run:view.id,round:view.round,guess});
+                }}>
+                  <label className="field">{t('Your answer','Tu respuesta')}
+                    <input value={guess} onChange={event=>setGuess(event.target.value)} maxLength={90} autoComplete="off"/>
+                  </label>
+                  <button className="btn primary" type="submit" disabled={busy||!guess.trim()}>{t('Submit answer','Enviar respuesta')}</button>
+                </form>:view.question?.input==='order'?<>
+                  <ol aria-label={t('Selected order','Orden elegido')}>{order.map(index=>
+                    <li key={index}>{view.question?.input==='order'?view.question.entries[index][locale]:''}</li>)}</ol>
+                  <div className="options-grid">{view.question.entries.map((entry,index)=><button className="option" key={index}
+                    type="button" disabled={busy||order.includes(index)} onClick={()=>setOrder([...order,index])}>{entry[locale]}</button>)}</div>
+                  <div className="row">
+                    <button className="btn secondary" type="button" disabled={busy||!order.length} onClick={()=>setOrder([])}>{t('Reset order','Borrar orden')}</button>
+                    <button className="btn primary" type="button" disabled={busy||order.length!==view.question.entries.length}
+                      onClick={()=>void send({action:'answer',run:view.id,round:view.round,order})}>{t('Submit answer','Enviar respuesta')}</button>
+                  </div>
+                </>:<>
                 {view.question?.imageUrl&&<div className="engine-feature">
                   <Image src={view.question.imageUrl} alt={gameId==='flag-master'
                     ? t('Mystery flag','Bandera misteriosa')

@@ -8,10 +8,10 @@ export function gameRankingMode(gameId:string):'world'|'football'|'quiz'|undefin
   if(gameId==='capital-challenge')return 'world';
   if(gameId==='football-journey')return 'football';
   const game=gameById(gameId);
-  if(game?.engine==='quiz'||game?.engine==='compare')return 'quiz';
+  if(game?.engine==='quiz'||game?.engine==='compare'||['guess-the-player','movie-detective','timeline'].includes(gameId))return 'quiz';
 }
 
 export type GameRankingRow={place:number;username:string;gamesPlayed:number;durationMs:number;correctAnswers:number;bestScore:number};
 export type GameQuizView={id:string;day:string;round:number;correctAnswers:number;state:'playing'|'complete'|'expired';
-  question?:{prompt:Text;choices:Text[];imageUrl?:string}};
+  question?:({prompt:Text}&({input?:'choice';choices:Text[];imageUrl?:string}|{input:'written'}|{input:'order';entries:Text[]}))};
 export type GameQuizFeedback={correct:boolean;correctAnswer:Text;explanation:Text};

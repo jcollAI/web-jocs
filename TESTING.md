@@ -63,3 +63,9 @@ Les proves unitàries comparen dues rondes consecutives en tots els qüestionari
 `tests/unit/game-rankings.test.ts` executa la migració de classificacions en PostgreSQL (PGlite): valida l'intent de cinc preguntes al servidor, l'aïllament per compte i joc, la no-publicació de perfils privats, l'exclusió d'intents incomplets, els totals verificats i la paginació de 50 persones per pàgina. `tests/e2e/game-leaderboard.spec.ts` comprova amb respostes d'API controlades la ruta de capitals, el missatge honest d'un joc sense marcador i una ronda sencera al mòbil a 320 px.
 
 La classificació inclou els modes verificats de capitals i trajectòries de futbol i els qüestionaris sense imatges identificables. Els modes locals, d'arcade i els concursos visuals segueixen sent de pràctica; les seves marques **no** es publiquen. Els totals sumen intents verificats finalitzats; el temps és temps transcorregut que mesura el servidor, no temps actiu davant la pantalla.
+
+## Classificacions automàtiques
+
+Les 36 pàgines de joc tenen una classificació de participació que publica un àlies generat, nombre de partides registrades i temps de sessió (inclou les pauses). El servidor emet i consumeix un identificador de sessió per usuari i joc. Aquesta taula no verifica la jugada ni accepta puntuacions del navegador. La classificació competitiva separada comprova la resposta al servidor en 17 jocs, incloent-hi les respostes escrites de Player Signal i Scene Sleuth i l'ordre de Time Stack.
+
+Les proves cobreixen la separació per joc i compte, la no-repetició de resultats, la caducitat, l'eliminació associada al compte i el recorregut d'una partida al navegador. No es publiquen correus, noms de perfil, ni la llista de partides individuals.

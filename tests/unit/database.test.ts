@@ -15,7 +15,7 @@ test('Postgres policies, privileged validation and moderation are enforced toget
       create table neon_auth."user"(id uuid primary key);
       insert into neon_auth."user" values ('${member}'),('${outsider}');
     `);
-    for(const file of ['0001_arcade.sql','0002_player_progress.sql']){
+    for(const file of ['0001_arcade.sql','0002_player_progress.sql','0003_quiz_rankings.sql','0004_automatic_ranking_aliases.sql']){
       await db.exec(await readFile('db/migrations/'+file,'utf8'));
     }
     await db.exec(`insert into public.profiles(id,username,ranking_visible) values
@@ -27,6 +27,8 @@ test('Postgres policies, privileged validation and moderation are enforced toget
     assert.equal((await db.query('select * from public.profiles')).rows.length,1);
     assert.equal((await db.query('select * from public.profiles where id=$1',[member])).rows.length,0);
     assert.equal((await db.query("update public.profiles set username='unpermitted' where id=$1 returning id",[member])).rows.length,0);
+    await assert.rejects(db.query('update public.profiles set ranking_visible=true'),/permission denied/i);
+    await assert.rejects(db.query('select public.player_public_alias($1)',[member]),/permission denied/i);
     await assert.rejects(db.query('select questions from public.ranked_runs'),/permission denied/i);
     await assert.rejects(db.query('select public.moderate_feedback(gen_random_uuid(),\'reviewed\')'),/42501|insufficient_privilege/i);
     const practiceDay=utcDate();
@@ -61,7 +63,7 @@ test('Postgres policies, privileged validation and moderation are enforced toget
     }
     assert.equal((await answer(member,4,'right')).error,'stale');
     const ranked=await db.query<{username:string;score:number}>('select * from public.get_ranked_leaderboard(\'world\',$1)',[day]);
-    assert.deepEqual(ranked.rows.map(({username,score})=>({username,score})),[{username:'arcade_tester',score:400}]);
+    assert.deepEqual(ranked.rows.map(({username,score})=>({username,score})),[{username:(await db.query<{alias:string}>('select public.player_public_alias($1) as alias',[member])).rows[0].alias,score:400}]);
     for(let i=0;i<5;i++){
       const saved=await db.query<{ok:boolean}>('select public.submit_feedback($1,\'local-test\',null,\'A report for moderation\') ok',[outsider]);
       assert.equal(saved.rows[0].ok,i<4);

@@ -91,7 +91,7 @@ export default async function SectionPage({params,searchParams}:Props){
     const scores=(listed?.data??[]) as {username:string;avatar:string;score:number;duration_ms:number;played_on:string}[];
     const path=pagePath(locale,'rankings');
     const periodNames:Record<RankPeriod,string>={daily:t('Today','Hoy'),weekly:t('This week','Esta semana'),monthly:t('This month','Este mes'),all:t('All time','Histórico')};
-    return <>{intro(t('Verified football and geography scores.','Puntuaciones verificadas de fútbol y geografía.'))}
+    return <>{intro(t('Verified football and geography scores under automatically generated aliases.','Puntuaciones verificadas de fútbol y geografía con alias generados automáticamente.'))}
       {sql&&<><div className="row">{rankedChallenges.map((item)=><Link className={'btn '+(item===challenge?'primary':'secondary')} key={item}
         aria-current={item===challenge?'page':undefined} href={path+'?challenge='+item+'&period='+period}>{item==='football'?t('Football','Fútbol'):t('World capitals','Capitales del mundo')}</Link>)}</div>
         <section className="prose-panel"><h2><Trophy size={21} style={{display:'inline'}}/> {t('Leaderboard','Clasificación')}</h2>
@@ -117,12 +117,14 @@ export default async function SectionPage({params,searchParams}:Props){
         {mode==='reset-success'&&<p role="status">{t('Password updated. Sign in with your new password.','Contraseña actualizada. Inicia sesión con la nueva contraseña.')}</p>}
         <AccountForm key={shown} locale={locale} mode={shown} token={resetToken} google={process.env.GOOGLE_OAUTH_ENABLED==='true'}/></>;
     }
-    const profileRows=await playerQueries(identity.id,(sql)=>[sql`select username,avatar,ranking_visible from public.profiles where id=${identity.id}`])
+    const profileRows=await playerQueries(identity.id,(sql)=>[sql`select username,avatar from public.profiles where id=${identity.id}`])
       .then((rows)=>rows[0],()=>[]);
-    const profile=profileRows[0] as {username:string;avatar:string;ranking_visible:boolean}|undefined;
+    const profile=profileRows[0] as {username:string;avatar:string}|undefined;
+    const aliasSql=db();
+    const rankingAlias=aliasSql?await aliasSql`select public.player_public_alias(${identity.id}::uuid) as alias`.then((rows)=>rows[0]?.alias as string|undefined,()=>undefined):undefined;
     return <>{intro(identity.email)}
       <form action={signOut.bind(null,locale)}><button className="btn secondary" type="submit">{t('Sign out','Cerrar sesión')}</button></form>
-      <ProfileForm locale={locale} profile={profile??undefined}/><AccountData locale={locale} deletion={process.env.NEON_AUTH_SELF_DELETE_ENABLED==='true'}/></>;
+      <ProfileForm locale={locale} profile={profile??undefined} rankingAlias={rankingAlias}/><AccountData locale={locale} deletion={process.env.NEON_AUTH_SELF_DELETE_ENABLED==='true'}/></>;
   }
   if(key==='admin'){
     const identity=await currentUser();
@@ -161,12 +163,12 @@ export default async function SectionPage({params,searchParams}:Props){
   const copy:Partial<Record<Section,[string,string]>>={
     about:[brand.name+' is a browser arcade with original short games and daily challenges. It covers football, geography, words, trivia, logic and arcade skills. The featured games are selected by the project team.',
       brand.name+' es un arcade de navegador con juegos cortos originales y retos diarios. Incluye fútbol, geografía, palabras, cultura general, lógica y habilidad. El equipo del proyecto selecciona los juegos destacados.'],
-    privacy:['Guest favorites, color preference and practice records are stored in your browser. If accounts are enabled, Managed Neon Auth processes email and session data and stores signed-in favorites, game activity and practice records. Optional public rankings show a username, avatar and verified score. This preview uses no advertising or analytics tags.',
-      'Los favoritos, el tema y los récords de invitado se guardan en tu navegador. Si las cuentas están habilitadas, Neon Auth gestiona el correo, los datos de sesión y guarda los favoritos, la actividad y los récords de práctica con sesión iniciada. Las clasificaciones públicas opcionales muestran nombre, avatar y puntuación verificada. Esta vista previa no usa etiquetas publicitarias ni analíticas.'],
+    privacy:['Guest favorites, color preference and practice records are stored in your browser. If accounts are enabled, Managed Neon Auth processes email and session data and stores signed-in favorites, game activity and practice records. Public leaderboards automatically show game counts, session time and verified scores under a generated alias. Your email, chosen username, avatar and full practice history are not shown. This preview uses no advertising or analytics tags.',
+      'Los favoritos, el tema y los récords de invitado se guardan en tu navegador. Si las cuentas están habilitadas, Neon Auth gestiona el correo, los datos de sesión y guarda los favoritos, la actividad y los récords de práctica con sesión iniciada. Las clasificaciones públicas muestran automáticamente el número de partidas, tiempo de sesión y puntuaciones verificadas con un alias generado. No se muestran tu correo, nombre de usuario, avatar ni historial completo de práctica. Esta vista previa no usa etiquetas publicitarias ni analíticas.'],
     cookies:['The preview uses browser storage for game progress and preferences. Signed-in accounts use essential session cookies. You can change local privacy preferences in Settings.',
       'La vista previa usa almacenamiento del navegador para las partidas y preferencias. Las cuentas usan cookies de sesión esenciales. Puedes cambiar tus preferencias de privacidad en Ajustes.'],
-    terms:['This preview is for testing free browser games. Use a nickname without personal information on public rankings. The content and scores can change as the platform is tested.',
-      'Esta vista previa sirve para probar juegos gratuitos de navegador. En las clasificaciones públicas, utiliza un apodo sin información personal. El contenido y las puntuaciones pueden cambiar durante las pruebas.'],
+    terms:['This preview is for testing free browser games. Public rankings use an automatically generated alias. The content and scores can change as the platform is tested.',
+      'Esta vista previa sirve para probar juegos gratuitos de navegador. Las clasificaciones públicas usan un alias generado automáticamente. El contenido y las puntuaciones pueden cambiar durante las pruebas.'],
   };
   const about=copy[key];
   return <>{intro()}<section className="prose-panel"><p>{about?t(...about):brand.description[locale]}</p>

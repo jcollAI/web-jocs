@@ -6,10 +6,11 @@ import { db, databaseConfigured } from '@/lib/server/db';
 import { apiResult, readBody } from '@/lib/server/http';
 import { GAME_RANKED_ROUNDS, gameRankingMode, type GameRankingRow, type GameQuizView } from '@/lib/games/leaderboard';
 import { questions, reorder, comparisons, type Question } from '@/lib/games/questions';
-import { random, utcDate } from '@/lib/games/random';
+import { normalize, random, utcDate } from '@/lib/games/random';
 import { gameById } from '@/lib/catalog';
 import { bilingual as b } from '@/lib/i18n';
 import { isRankedVisual } from '@/lib/server/ranked-visual';
+import { verifiedKnowledgeQuestions,type VerifiedKnowledgeQuestion } from '@/lib/server/verified-knowledge';
 
 function rankedQuestions(game: string, rng: () => number): Question[] {
   if (gameById(game)?.engine !== 'compare') return questions(game,rng,GAME_RANKED_ROUNDS);
@@ -27,10 +28,13 @@ function rankedQuestions(game: string, rng: () => number): Question[] {
 }
 
 const gameId=z.string().regex(/^[a-z0-9-]{1,48}$/);
-const input=z.discriminatedUnion('action',[
+const answer={action:z.literal('answer'),game:gameId,run:z.uuid(),
+  round:z.number().int().min(0).max(GAME_RANKED_ROUNDS-1)};
+const input=z.union([
   z.object({action:z.literal('start'),game:gameId}).strict(),
-  z.object({action:z.literal('answer'),game:gameId,run:z.uuid(),
-    round:z.number().int().min(0).max(GAME_RANKED_ROUNDS-1),choice:z.number().int().min(0).max(3)}).strict(),
+  z.object({...answer,choice:z.number().int().min(0).max(3)}).strict(),
+  z.object({...answer,guess:z.string().trim().min(1).max(90)}).strict(),
+  z.object({...answer,order:z.array(z.number().int().min(0).max(5)).min(2).max(6)}).strict(),
 ]);
 
 export async function GET(request:NextRequest){
@@ -68,7 +72,8 @@ export async function POST(request:NextRequest){
       const seed=createHmac('sha256',secret).update('kivorra/game-quiz/v1/'+data.game+'/'+day).digest().readUInt32BE(0);
       const choiceSeed=createHmac('sha256',secret).update('kivorra/game-quiz/choices/v1/'+data.game+'/'+day+'/'+user.id).digest().readUInt32BE(0);
       const choiceRng=random(choiceSeed);
-      const pool=rankedQuestions(data.game,random(seed)).map((question)=>reorder(question,choiceRng));
+      const pool=verifiedKnowledgeQuestions(data.game,random(seed),choiceRng,GAME_RANKED_ROUNDS)
+        ??rankedQuestions(data.game,random(seed)).map((question)=>reorder(question,choiceRng));
       if(pool.length!==GAME_RANKED_ROUNDS)return apiResult({error:'unavailable'},503);
       await sql`insert into public.quiz_ranked_runs(user_id,game_id,utc_day,questions)
         select ${user.id}::uuid,${data.game},${day}::date,${JSON.stringify(pool)}::jsonb
@@ -80,7 +85,10 @@ export async function POST(request:NextRequest){
       runId=existing.id;
     }else{
       runId=data.run;
-      const [result]=await sql`select public.answer_game_quiz(${user.id}::uuid,${data.game},${runId}::uuid,${data.round},${data.choice}) as feedback`;
+      const kind='choice' in data?'choice':'guess' in data?'written':'order';
+      const submitted='choice' in data?data.choice:'guess' in data?normalize(data.guess):data.order;
+      if(typeof submitted==='string'&&!submitted)return apiResult({error:'invalid'},400);
+      const [result]=await sql`select public.answer_verified_knowledge(${user.id}::uuid,${data.game},${runId}::uuid,${data.round},${kind},${JSON.stringify(submitted)}::jsonb) as feedback`;
       feedback=result?.feedback;
       if(!feedback)return apiResult({error:'unavailable'},503);
       if(feedback.error==='missing')return apiResult({error:'missing'},404);
@@ -94,12 +102,17 @@ export async function POST(request:NextRequest){
       from public.quiz_ranked_runs where id=${runId}::uuid and user_id=${user.id}::uuid and game_id=${data.game}`;
     if(!run)return apiResult({error:'missing'},404);
     const state=run.done?'complete':run.expired?'expired':'playing';
-    const current=(run.questions as Question[])[run.current_round];
-    const view:GameQuizView={id:run.id,day:run.day,round:run.current_round,correctAnswers:run.correct_answers,state,
-      ...(state==='playing'&&current?{question:{prompt:current.prompt,choices:current.choices,
+    const current=(run.questions as (Question|VerifiedKnowledgeQuestion)[])[run.current_round];
+    let question:GameQuizView['question'];
+    if(state==='playing'&&current){
+      if('input' in current&&current.input==='written')question={input:'written',prompt:current.prompt};
+      else if('input' in current&&current.input==='order')question={input:'order',prompt:current.prompt,entries:current.entries};
+      else if('choices' in current)question={prompt:current.prompt,choices:current.choices,
         ...(isRankedVisual(current.visual)
           ? { imageUrl: '/api/game-ranking/visual?' + new URLSearchParams({ run:run.id, round:String(run.current_round) }) }
-          : {})}}:{})};
+          : {})};
+    }
+    const view:GameQuizView={id:run.id,day:run.day,round:run.current_round,correctAnswers:run.correct_answers,state, ...(question&&{question})};
     return apiResult({view,feedback});
   }catch{return apiResult({error:'unavailable'},503);}
 }

@@ -52,6 +52,7 @@ test('registration, email sign-in, guest import, private progress and verified r
     await page.getByRole('link',{name:'Account',exact:true}).click();
     await page.getByRole('link',{name:'Create account',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Create account',exact:true})).toBeVisible();
+    await expect(page.getByText('Completed verified rounds automatically appear',{exact:false})).toBeVisible();
     await page.getByLabel('Email',{exact:true}).fill(email);
     await page.getByLabel('Password',{exact:true}).fill(password);
     await page.getByRole('button',{name:'Create account',exact:true}).click();
@@ -60,7 +61,9 @@ test('registration, email sign-in, guest import, private progress and verified r
     user=(await confirmFixture(email)).id;
     await signIn(page,email,password);
   await page.getByLabel('Username',{exact:true}).fill(username);
-  await page.getByLabel('Show my username',{exact:false}).check();
+  await expect(page.getByLabel('Show my username',{exact:false})).toHaveCount(0);
+  const alias=await page.getByText(/^Player-[0-9a-f]{20}$/).textContent();
+  expect(alias).toBeTruthy();
   await page.getByRole('button',{name:'Save profile'}).click();
   await expect(page.getByRole('status').filter({hasText:'Profile saved.'})).toBeVisible();
   await page.getByRole('button',{name:'Copy local progress'}).click();
@@ -82,7 +85,8 @@ test('registration, email sign-in, guest import, private progress and verified r
   }
   await expect(page.getByText(/Verified score · \d+ \/ 500/)).toBeVisible();
   await page.reload();
-  await expect(page.getByText(username,{exact:true})).toBeVisible();
+  await expect(page.getByText(alias!,{exact:true})).toBeVisible();
+  await expect(page.getByText(username,{exact:true})).toHaveCount(0);
   await page.goto('/en/account');
   const promise=page.waitForEvent('download');
   await page.getByRole('link',{name:'Export account data'}).click();
@@ -90,6 +94,7 @@ test('registration, email sign-in, guest import, private progress and verified r
   const exported=JSON.parse(await readFile((await file.path())!,'utf8'));
   expect(exported.favorites).toContainEqual({game:'daily-word'});
   expect(exported.ranked).toHaveLength(1);
+  expect(exported.rankingAlias).toBe(alias);
   }finally{
     if(user)await removeFixture(user);
     else await db`delete from neon_auth."user" where email=${email}`;

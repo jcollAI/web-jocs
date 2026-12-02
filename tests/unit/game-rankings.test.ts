@@ -16,21 +16,31 @@ test('game pages offer rankings only for verified modes',()=>{
   assert.equal(gameRankingMode('unknown'),undefined);
 });
 
-test('Postgres ranks opted-in users on verified totals per game, accepts one answer per round, and paginates public listings',async(t)=>{
+test('Postgres ranks all players using pseudonyms on verified totals per game, accepts one answer per round, and paginates public listings',async(t)=>{
   const pg=await PGlite.create();
   t.after(()=>pg.close());
   await pg.exec(`
+    create role kivorra_player;
     create schema neon_auth;
     create table neon_auth."user" (id uuid primary key);
     create table public.profiles (id uuid primary key default gen_random_uuid(), username text, ranking_visible boolean);
     create table public.ranked_runs (user_id uuid references public.profiles,challenge text,duration_ms integer,
-      score integer, completed_at timestamptz);
+      score integer, completed_at timestamptz, utc_day date default current_date);
+    create function public.get_ranked_leaderboard(p_challenge text,p_from date)
+    returns table (username text, avatar text, score integer, duration_ms integer, played_on date)
+    language sql as $$ select null::text,null::text,null::integer,null::integer,null::date where false $$;
   `);
   await pg.exec(await readFile(new URL('../../db/migrations/0003_quiz_rankings.sql',import.meta.url),'utf8'));
+  await pg.exec(await readFile(new URL('../../db/migrations/0004_automatic_ranking_aliases.sql',import.meta.url),'utf8'));
   const users=(await pg.query<{id:string}>(`insert into public.profiles(username,ranking_visible)
     values ('PublicPlayer',true),('PrivatePlayer',false) returning id`)).rows;
   const [publicPlayer,privatePlayer]=users.map((user)=>user.id);
   await pg.query('insert into neon_auth."user" values ($1),($2)',[publicPlayer,privatePlayer]);
+  const [unprofiled]=(await pg.query<{id:string}>('insert into neon_auth."user" values (gen_random_uuid()) returning id')).rows;
+  const alias=async(id:string)=>(await pg.query<{alias:string}>('select public.player_public_alias($1) alias',[id])).rows[0].alias;
+  const aliases=await Promise.all([alias(publicPlayer),alias(privatePlayer),alias(unprofiled.id)]);
+  assert.equal(new Set(aliases).size,3);
+  assert.ok(aliases.every((label)=>/^Player-[0-9a-f]{20}$/.test(label)));
   const five=Array.from({length:5},()=>({correct:1,choices:[{en:'wrong',es:'mal'},{en:'right',es:'bien'}],
     explanation:{en:'answer explained',es:'respuesta explicada'}}));
   const game='number-sequence', second='world-cup-vault';
@@ -56,23 +66,28 @@ test('Postgres ranks opted-in users on verified totals per game, accepts one ans
   for(let round=1;round<5;round++)assert.equal((await grade(publicPlayer,game,run,round,0)).correct,false);
   for(let round=0;round<5;round++)assert.equal((await grade(privatePlayer,game,privateRun,round,1)).correct,true);
   for(let round=0;round<5;round++)assert.equal((await grade(publicPlayer,second,other,round,1)).correct,true);
+  const noProfileRun=await create(unprofiled.id,game);
+  for(let round=0;round<5;round++)await grade(unprofiled.id,game,noProfileRun,round,0);
   await pg.query(`insert into public.ranked_runs values ($1,'world',10000,300,now()), ($1,'world',20000,500,now()),
     ($1,'world',null,500,null), ($2,'world',10000,500,now())`,[publicPlayer,privatePlayer]);
   type Row={place:number;username:string;games_played:number;duration_ms:number;correct_answers:number;best_score:number};
   const page=async(id:string,legacy:string|null=null,pageNumber=1)=>(await pg.query<{listing:{total:number;page:number;rows:Row[]}}>(
     `select public.get_game_leaderboard($1,$2,$3) as listing`,[id,legacy,pageNumber])).rows[0].listing;
   const list=async(id:string,legacy:string|null=null)=>(await page(id,legacy)).rows;
-  const [row]=await list(game);
+  const names=(await list(game)).map(({username})=>username);
+  assert.deepEqual(names,[aliases[1],aliases[0],aliases[2]]);
+  const row=(await list(game))[1];
   assert.ok(Number(row.duration_ms)>=10_000&&Number(row.duration_ms)<=840_000);
   assert.deepEqual({...row,duration_ms:0},
-    {place:1,username:'PublicPlayer',games_played:1,duration_ms:0,correct_answers:1,best_score:100});
-  assert.equal((await list(game)).length,1);
+    {place:2,username:aliases[0],games_played:1,duration_ms:0,correct_answers:1,best_score:100});
+  assert.equal((await list(game)).length,3);
   assert.equal((await list(second))[0].correct_answers,5);
   assert.deepEqual(await list('capital-challenge','world'),
-    [{place:1,username:'PublicPlayer',games_played:2,duration_ms:30000,correct_answers:8,best_score:500}]);
+    [{place:1,username:aliases[0],games_played:2,duration_ms:30000,correct_answers:8,best_score:500},
+      {place:2,username:aliases[1],games_played:1,duration_ms:10000,correct_answers:5,best_score:500}]);
   await pg.query('update public.profiles set ranking_visible=false where id=$1',[publicPlayer]);
-  assert.deepEqual(await list(game),[]);
-  assert.deepEqual(await list(second),[]);
+  assert.deepEqual((await list(game)).map(({username})=>username),names);
+  assert.equal((await list(second))[0].username,aliases[0]);
   await pg.exec(`insert into public.profiles(username,ranking_visible)
     select 'VisiblePlayer-'||index,true from generate_series(1,51) as index;
     insert into public.ranked_runs select id,'football',13000,100,now() from public.profiles where ranking_visible=true;`);
@@ -85,5 +100,6 @@ test('Postgres ranks opted-in users on verified totals per game, accepts one ans
   assert.deepEqual(await page('football-journey','football',123),next);
   await pg.exec('create role visitor; set role visitor;');
   await assert.rejects(pg.query('select * from public.get_game_leaderboard($1,$2,1)',[game,null]),/permission denied/);
+  await assert.rejects(pg.query('select public.player_public_alias($1)',[publicPlayer]),/permission denied/);
   await assert.rejects(pg.query('select questions from public.quiz_ranked_runs'),/permission denied/);
 });
