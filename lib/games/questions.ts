@@ -1,6 +1,6 @@
 import { bilingual as b, type Text } from '../i18n';
 import type { Difficulty } from '../storage';
-import { countries } from './geography';
+import { practiceCountries } from './geography';
 import { elementBank } from './quiz-elements';
 import { geographyQuestions } from './quiz-geography';
 import { quiz, type Question, type QuestionTier } from './quiz-model';
@@ -9,7 +9,7 @@ import { worldCupBank } from './quiz-world-cup';
 import { worldCupHistory } from './quiz-world-cup-history';
 import { footballStats, type FootballPeriod, type FootballStat } from './football-stats';
 
-import { footballers, footballSource } from './football';
+import { footballers, footballSource, practiceFootballers } from './football';
 import { modulo, shuffled } from './random';
 import populations from './population-2023.json';
 
@@ -114,8 +114,8 @@ function tieredQuestions(pool: Question[], count: number, rng: () => number, dif
     .sort((a,z) => (a.tier ?? 0)-(z.tier ?? 0));
 }
 
-function sequenceQuestions(difficulty: Difficulty) {
-  return Array.from({ length:28 },(_,index) => {
+function sequenceQuestions(difficulty: Difficulty, daily: boolean) {
+  return Array.from({ length:daily ? 28 : 56 },(_,index) => {
     const start = 2 + index%7;
     const step = 2 + Math.floor(index/7);
     const positions = Array.from({length:6},(_,position) => position);
@@ -155,9 +155,9 @@ function sequenceQuestions(difficulty: Difficulty) {
 export function questions(id: string, rng: () => number, count: number, day?: number, difficulty: Difficulty = 'standard', recent: readonly string[] = []): Question[] {
   let pool: Question[];
   if (id === 'flag-master' || id === 'country-shape' || id === 'capital-challenge') {
-    pool = geographyQuestions(id,rng,difficulty);
+    pool = geographyQuestions(id,rng,difficulty,day!==undefined);
   } else if (id === 'number-sequence') {
-    pool = sequenceQuestions(difficulty);
+    pool = sequenceQuestions(difficulty,day!==undefined);
   } else {
     pool = quizBanks.get(id) ?? facts;
   }
@@ -194,19 +194,19 @@ const movies = [
 export function written(id: string, rng: () => number, count: number, day?: number): Written[] {
   const pool: Written[] = id === 'movie-detective' ? movies.map(([en,es,prompt,promptEs,year,aliases]) => ({
     prompt:b(prompt,promptEs), answer:b(en,es), aliases:[...aliases], hints:[b('Original release: '+year,'Estreno original: '+year)], source:'https://www.bfi.org.uk/',
-  })) : footballers.map((player) => ({
+  })) : (day===undefined?practiceFootballers:footballers.map((entry)=>({...entry,source:footballSource}))).map((player) => ({
     prompt: id === 'guess-the-player' ? player.hint : b(player.path.join(' → '),player.path.join(' → ').replaceAll('loan','cesión')),
     answer: b(player.name,player.name), aliases: player.aliases,
     route: id==='football-journey'?player.path:undefined,
     initialClues:id==='guess-the-player'?[player.hint,player.detail]:undefined,
     hints: id === 'guess-the-player' ? [b(player.path.slice(0,3).join(' → '),player.path.slice(0,3).join(' → '))] :
-      [player.hint,player.detail], source:footballSource,
+      [player.hint,player.detail], source:player.source,
   }));
   return chosen(pool,count,rng,day);
 }
 
 export function comparisons(id: string, rng: () => number, count: number, filter?: {stat:FootballStat|'all';period:FootballPeriod}): Compare[] {
-  const values = Object.entries(populations).map(([iso,value]) => ({ name: countries.find((country) => country.iso.toUpperCase() === iso)!.name, value }));
+  const values = Object.entries(populations).map(([iso,value]) => ({ name: practiceCountries.find((country) => country.iso.toUpperCase() === iso)!.name, value }));
   const sets = id === 'population-battle' ? [{ unit:b('Population in 2023','Población en 2023'), source: wb, values }] :
     id === 'football-higher-lower' ? footballStats.filter(({stat,period})=>
       (!filter||filter.stat==='all'||filter.stat===stat)&&(!filter||filter.period==='all'||filter.period===period)) :

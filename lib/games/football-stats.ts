@@ -7,7 +7,7 @@ export const footballStatLabels = {
 };
 export const footballPeriodLabels = {
   all:b('All periods','Todos los periodos'), total:b('Totals','Totales'),
-  '2023/24':b('2023/24','2023/24'), '2024/25':b('2024/25','2024/25'),
+  '2022':b('2022 World Cup','Mundial 2022'), '2023/24':b('2023/24','2023/24'), '2024/25':b('2024/25','2024/25'),
 };
 export type FootballStat = Exclude<keyof typeof footballStatLabels,'all'>;
 export type FootballPeriod = keyof typeof footballPeriodLabels;
@@ -21,6 +21,11 @@ function dataset(stat: FootballStat, period: Period, en: string, es: string, sou
 const champions2025='https://www.uefa.com/uefachampionsleague/news/0291-1be52628e744-a25f57a62887-1000--champions-league-top-scorers-serhou-guirassy-leads-the-way/';
 
 export const footballStats = [
+  dataset('goals','2022','Goals · 2022 World Cup','Goles · Mundial 2022',
+    'https://www.fifa.com/en/member-associations/france/articles/top-goalscorers-leading-marksmen-golden-boot-fifa-world-cup-qatar-2022',[
+      ['Kylian Mbappé',8],['Lionel Messi',7],['Olivier Giroud',4],['Julián Álvarez',4],['Enner Valencia',3],
+      ['Cody Gakpo',3],['Mohammed Kudus',2],['Ritsu Dōan',2],['Vincent Aboubakar',2],['Salem Al-Dawsari',2],
+    ]),
   dataset('goals','2024/25','Goals · Champions League 2024/25','Goles · Champions League 2024/25',
     champions2025,[
       ['Serhou Guirassy',13],['Raphinha',13],['Harry Kane',11],['Robert Lewandowski',11],['Lautaro Martínez',9],['Ousmane Dembélé',8],['Erling Haaland',8]

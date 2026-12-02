@@ -32,3 +32,9 @@
 - Les targetes de repte mostren el joc, l’estat i el progrés del dia al dispositiu. S’han ampliat els controls tàctils i s’ha millorat la pausa amb teclat.
 
 - Orbit Logic i Deep Earth guanyen cinc preguntes difícils cadascun en anglès i castellà, amb fonts de la NASA, NOAA i USGS.
+
+## Comptes, contingut i entorn de proves de Cloudflare
+
+- El progrés del compte es sincronitza en una base separada del convidat; els resultats de pràctica no passen al rànquing verificat. La migració aplica polítiques d’accés per propietari.
+- S’ha ampliat la pràctica de futbol i de tots els jocs de selecció múltiple. [Comptatges per joc](docs/CONTENT-EXPANSION-2026-12-02.md).
+- La configuració de Worker de proves és dedicada i denega l’accés si no té secret; les URL estan desactivades per defecte. El desplegament connectat requereix un Supabase separat i configurar credencials de la previsualització. [Desplegament](DEPLOYMENT.md).

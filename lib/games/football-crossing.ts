@@ -1,4 +1,4 @@
-import { clubs, footballers, type ClubId } from './football';
+import { clubs, footballers, practiceFootballers, type ClubId } from './football';
 import { normalize, random, shuffled } from './random';
 
 type Player = { name: string; aliases: readonly string[]; clubs: readonly ClubId[] };
@@ -104,7 +104,7 @@ const extra: readonly [string, string, readonly ClubId[]][] = [
   ['Raúl Albiol','albiol',['val','rma','nap']],
   ['José Callejón','callejon',['rma','nap']],
 ];
-export const crossingPlayers: Player[] = [...footballers,...extra.filter(([, ,teams])=>teams.length>=2)
+export const crossingPlayers: Player[] = [...practiceFootballers,...extra.filter(([, ,teams])=>teams.length>=2)
   .map(([name,alias,teams])=>({name,aliases:[alias],clubs:teams}))];
 
 export function playerMatches(player: Player, input: string) {
@@ -113,21 +113,27 @@ export function playerMatches(player: Player, input: string) {
 }
 
 const key=(a: ClubId,z: ClubId)=>[a,z].sort().join(':');
-const pairs = new Map<string, Player[]>();
-for (const player of crossingPlayers) {
-  player.clubs.forEach((a,i)=>player.clubs.slice(i+1).forEach((z)=>{
-    const id=key(a,z);
-    const list=pairs.get(id)??[];
-    list.push(player);
-    pairs.set(id,list);
-  }));
+const legacyPlayers = [...footballers,...crossingPlayers.slice(practiceFootballers.length)];
+function buildPairs(roster: Player[]) {
+  const pairs = new Map<string, Player[]>();
+  for (const player of roster) {
+    player.clubs.forEach((a,i)=>player.clubs.slice(i+1).forEach((z)=>{
+      const id=key(a,z);
+      const list=pairs.get(id)??[];
+      list.push(player);
+      pairs.set(id,list);
+    }));
+  }
+  return pairs;
 }
-export const playersFor = ([a,z]: ClubPair) => pairs.get(key(a,z)) ?? [];
+const pairs = buildPairs(crossingPlayers);
+const dailyPairs = buildPairs(legacyPlayers);
+export const playersFor = ([a,z]: ClubPair,daily=false) => (daily?dailyPairs:pairs).get(key(a,z)) ?? [];
 
-export function solveCrossing(cells: readonly ClubPair[], fixed: Record<number, Player> = {}) {
+export function solveCrossing(cells: readonly ClubPair[], fixed: Record<number, Player> = {},daily=false) {
   const used=new Set(Object.values(fixed).map((p)=>p.name));
   const solution={...fixed};
-  const pending=cells.map((pair,index)=>({list:playersFor(pair),index}))
+  const pending=cells.map((pair,index)=>({list:playersFor(pair,daily),index}))
     .filter(({index})=>!fixed[index]).sort((a,z)=>a.list.length-z.list.length);
   function assign(at: number): boolean {
     if(at===pending.length)return true;
@@ -146,23 +152,26 @@ export function solveCrossing(cells: readonly ClubPair[], fixed: Record<number, 
 }
 
 const clubIds=Object.keys(clubs) as ClubId[];
+const dailyClubIds=clubIds.filter((id)=>legacyPlayers.some((player)=>player.clubs.includes(id)));
 const combinations=(items: ClubId[], size: number): ClubId[][] => size===0?[[]]:
   items.flatMap((item,index)=>combinations(items.slice(index+1),size-1).map((tail)=>[item,...tail]));
 
-const layouts = new Map<number, {rows:ClubId[];cols:ClubId[]}[]>();
-export function crossingBoard(seed: number, size: 2 | 3) {
-  let options=layouts.get(size);
+const layouts = new Map<string, {rows:ClubId[];cols:ClubId[]}[]>();
+export function crossingBoard(seed: number, size: 2 | 3,daily=false) {
+  const layoutKey=size+(daily?':daily':':practice');
+  let options=layouts.get(layoutKey);
   if (!options) {
     options=[];
-    for (const rows of combinations(clubIds,size)) {
-      const compatible=clubIds.filter((club)=>!rows.includes(club)&&rows.every((row)=>playersFor([row,club]).length));
+    const eligible=daily ? dailyClubIds : clubIds;
+    for (const rows of combinations(eligible,size)) {
+      const compatible=eligible.filter((club)=>!rows.includes(club)&&rows.every((row)=>playersFor([row,club],daily).length));
       for (const cols of combinations(compatible,size)) {
         if(rows.join()>=cols.join())continue;
         const cells=rows.flatMap((row)=>cols.map((col)=>[row,col] as const));
-        if(solveCrossing(cells))options.push({rows,cols});
+        if(solveCrossing(cells,{},daily))options.push({rows,cols});
       }
     }
-    layouts.set(size,options);
+    layouts.set(layoutKey,options);
   }
   const rng=random(Math.imul(seed,1597334677));
   const chosen=options[Math.floor(rng()*options.length)];

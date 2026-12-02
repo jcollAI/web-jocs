@@ -8,7 +8,7 @@ origin = Path(__file__).resolve().parent.parent
 data = json.loads(Path(sys.argv[1]).read_text())
 target = origin / "public" / "shapes"
 target.mkdir(parents=True, exist_ok=True)
-country_codes = set("ARG AUS BRA CAN CHL CHN COL DEU EGY ESP FIN FRA GRC GBR IDN IND ITA JPN KEN KOR MAR MEX NGA NZL NOR PER POL PRT SWE THA TUR USA ZAF".split())
+country_codes = set("ARG AUS BRA CAN CHL CHN COL DEU EGY ESP FIN FRA GRC GBR IDN IND ITA JPN KEN KOR MAR MEX NGA NZL NOR PER POL PRT SWE THA TUR USA ZAF AUT DNK IRL CZE HRV ROU HUN ECU URY GHA SEN TUN DZA SAU ARE".split())
 
 def paths(polygons, project):
     return " ".join(

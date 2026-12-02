@@ -55,6 +55,24 @@ export const matchLineups = [
     ['MID','Luka Modrić','modric'],['MID','Ivan Rakitić','rakitic'],['FWD','Ante Rebić','rebic'],
     ['FWD','Mario Mandžukić','mandzukic'],['FWD','Ivan Perišić','perisic'],
   ]),
+  fixture(b('FC Porto','FC Porto'),b('Monaco','Mónaco'),'2003/04',champions,'2004-05-26','https://www.uefa.com/uefachampionsleague/match/75433/',[
+    ['GK','Vítor Baía','baia'],['DEF','Paulo Ferreira','ferreira'],['DEF','Jorge Costa','costa'],
+    ['DEF','Ricardo Carvalho','carvalho'],['DEF','Nuno Valente','valente'],
+    ['MID','Costinha'],['MID','Maniche'],['MID','Pedro Mendes','mendes'],['MID','Deco'],
+    ['FWD','Derlei'],['FWD','Carlos Alberto'],
+  ]),
+  fixture(b('Monaco','Mónaco'),b('FC Porto','FC Porto'),'2003/04',champions,'2004-05-26','https://www.uefa.com/uefachampionsleague/match/75433/',[
+    ['GK','Flavio Roma','roma'],['DEF','Hugo Ibarra','ibarra'],['DEF','Julien Rodriguez','rodriguez'],
+    ['DEF','Gaël Givet','givet'],['DEF','Patrice Evra','evra'],
+    ['MID','Akis Zikos','zikos'],['MID','Lucas Bernardi','bernardi'],['MID','Édouard Cissé','cisse'],
+    ['MID','Jérôme Rothen','rothen'],['FWD','Ludovic Giuly','giuly'],['FWD','Fernando Morientes','morientes'],
+  ]),
+  fixture(b('Manchester City','Manchester City'),b('Chelsea','Chelsea'),'2020/21',champions,'2021-05-29','https://www.uefa.com/newsfiles/UCL/2021/2029498_LU.pdf',[
+    ['GK','Ederson'],['DEF','Kyle Walker','walker'],['DEF','John Stones','stones'],
+    ['DEF','Rúben Dias','dias'],['DEF','Oleksandr Zinchenko','zinchenko'],
+    ['MID','İlkay Gündoğan','gundogan'],['MID','Kevin De Bruyne','de bruyne','kdb'],['MID','Bernardo Silva','bernardo'],
+    ['FWD','Riyad Mahrez','mahrez'],['FWD','Phil Foden','foden'],['FWD','Raheem Sterling','sterling'],
+  ]),
 ];
 
 type Match = typeof matchLineups[number];

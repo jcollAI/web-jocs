@@ -10,6 +10,7 @@ const teams = {
   eng:b('England','Inglaterra'), fra:b('France','Francia'), deu:b('Germany','Alemania'), ger:b('West Germany','Alemania Occidental'),
   hun:b('Hungary','Hungría'), ita:b('Italy','Italia'), mar:b('Morocco','Marruecos'), nld:b('Netherlands','Países Bajos'),
   pol:b('Poland','Polonia'), prt:b('Portugal','Portugal'), kor:b('South Korea','Corea del Sur'), urs:b('Soviet Union','Unión Soviética'),
+  usa:b('United States','Estados Unidos'),
   esp:b('Spain','España'), swe:b('Sweden','Suecia'), tur:b('Türkiye','Turquía'), uru:b('Uruguay','Uruguay'), yug:b('Yugoslavia','Yugoslavia'),
 };
 type Team = keyof typeof teams;
@@ -34,6 +35,9 @@ const editions = [
   [2014,'deu','arg','nld','bra'],
   [2018,'fra','cro','bel','eng'],
   [2022,'arg','fra','cro','mar'],
+  [1930,'uru','arg','usa','yug'],
+  [1934,'ita','tcs','deu','aut'],
+  [1938,'ita','hun','bra','swe'],
 ] as const satisfies readonly (readonly [number, Team, Team, Team, Team])[];
 
 const paired = (a: Text, z: Text) => b(a.en + ' – ' + z.en,a.es + ' – ' + z.es);
@@ -61,4 +65,11 @@ export const worldCupBank = editions.flatMap(([year,champion,runner,third,fourth
     quiz('cup-final-'+year,b('Which teams played the men’s World Cup final in '+year+'?','¿Qué selecciones jugaron la final del Mundial masculino de '+year+'?'),
       [paired(first,second),paired(first,bronze),paired(second,fourthTeam),paired(bronze,fourthTeam)],explanation,source,2),
   ];
-});
+}).concat([
+  quiz('cup-winner-1950',b('Who won the men’s World Cup in 1950?','¿Quién ganó el Mundial masculino de 1950?'),
+    [teams.uru,teams.bra,teams.swe,teams.esp],b('Uruguay finished first in the final group.','Uruguay terminó primero en la liguilla final.'),earlyArchive,0),
+  quiz('cup-runner-1950',b('Who finished second at the men’s World Cup in 1950?','¿Quién quedó subcampeón del Mundial masculino de 1950?'),
+    [teams.bra,teams.uru,teams.swe,teams.esp],b('Brazil finished second in the final group.','Brasil terminó segundo en la liguilla final.'),earlyArchive,1),
+  quiz('cup-match-1950-group',b('Which team did Uruguay beat 2–1 in the decisive match of the 1950 final group?','¿A qué selección venció Uruguay por 2–1 en el partido decisivo de la liguilla final de 1950?'),
+    [teams.bra,teams.swe,teams.esp,teams.ita],b('Uruguay won the title at the Maracanã. The edition used a final group, not a knockout final.','Uruguay ganó el título en Maracaná. Esa edición se decidió en una liguilla, no en una final eliminatoria.'),earlyArchive,2),
+]);

@@ -81,7 +81,7 @@ export function DailyCards({ locale }: { locale: Locale }) {
   const doneToday = challenges.filter((challenge) => completed.has(challenge.gameId)).length;
   return <div className="daily-challenges">
     <div className="daily-progress">
-      <label>{say(locale,'Today on this device','Hoy en este dispositivo')}
+      <label>{state.signedIn?say(locale,'Today on your account','Hoy en tu cuenta'):say(locale,'Today on this device','Hoy en este dispositivo')}
         <progress value={doneToday} max={challenges.length}/>
       </label>
       <span>{doneToday}/{challenges.length} {say(locale,'completed','completados')}</span>

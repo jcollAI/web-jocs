@@ -244,6 +244,7 @@ test('practice progress syncs between browsers, stays private and retries a fail
     expect(rankings.data).toEqual([]);
     await fresh.goto('/en/account');
     await fresh.getByRole('button',{name:'Sign out',exact:true}).click();
+    await expect(fresh.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
     expect((await fresh.request.get('/api/account/progress')).status()).toBe(401);
     await fresh.goto('/en/profile');
     await expect(fresh.locator('.stat').filter({hasText:'Runs completed'}).locator('strong')).toHaveText('0');

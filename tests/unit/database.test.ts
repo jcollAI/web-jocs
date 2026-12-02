@@ -79,5 +79,8 @@ test('Postgres policies, privileged validation and moderation are enforced toget
     assert.equal(moderated.rows[0].ok,true);
     await db.exec('reset role;');
     assert.equal((await db.query('select * from public.admin_audit_logs')).rows.length,1);
+    await db.query('delete from auth.users where id=$1',[outsider]);
+    assert.equal((await db.query('select * from public.player_game_visits')).rows.length,0);
+    assert.equal((await db.query('select * from public.practice_results')).rows.length,0);
   }finally{await db.close();}
 });

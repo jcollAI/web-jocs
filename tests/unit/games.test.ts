@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { categories, challenges, gameCover, games } from '../../lib/catalog';
 import { blockStart, moveBlock, snakeStart, snakeStep, type BlockState } from '../../lib/games/arcade';
-import { clubs, footballers, type ClubId } from '../../lib/games/football';
+import { clubs, footballers, practiceFootballers, type ClubId } from '../../lib/games/football';
 import { countSudokuSolutions, dropTile, makeSudoku, makeWordSearch, slidingStart } from '../../lib/games/puzzles';
 import { comparisons, questions, written } from '../../lib/games/questions';
 import { dayNumber, nextReset, random, utcDate } from '../../lib/games/random';
@@ -87,7 +87,7 @@ test('curated and data-driven quizzes draw from a different question tier for ea
 });
 
 test('hard capitals use credible alternatives and disambiguate cities with distinct official roles',()=>{
-  const pool=questions('capital-challenge',random(55),33,undefined,'hard');
+  const pool=questions('capital-challenge',random(55),100,undefined,'hard');
   const australia=pool.find((q)=>q.id==='aus')!;
   assert.equal(australia.choices[australia.correct].en,'Canberra');
   assert.deepEqual(australia.choices.map((choice)=>choice.en).sort(),['Canberra','Melbourne','Perth','Sydney']);
@@ -101,7 +101,7 @@ test('hard capitals use credible alternatives and disambiguate cities with disti
 });
 
 test('related flags, complete World Cup clues and alternating hard sequences have valid answers',()=>{
-  const flag=questions('flag-master',random(44),33,undefined,'hard').find((q)=>q.id==='aus')!;
+  const flag=questions('flag-master',random(44),100,undefined,'hard').find((q)=>q.id==='aus')!;
   assert.ok(flag.choices.every((option)=>['Australia','New Zealand','United Kingdom','United States','Greece'].includes(option.en)));
   const final=questions('world-cup-vault',random(5),120,undefined,'hard').find((q)=>q.id==='cup-final-2022')!;
   assert.equal(final.choices[final.correct].en,'Argentina – France');
@@ -239,7 +239,7 @@ test('lineups can be entered by position and do not accept the same player twice
     assert.equal(match.slots.length,11);
     assert.equal(new Set(match.slots.map((slot)=>slot.name)).size,11);
     const keeper=match.slots[0];
-    assert.equal(matchSolution(match,0,keeper.aliases[0],new Set())?.name,keeper.name);
+    assert.equal(matchSolution(match,0,(keeper.aliases[0]??keeper.name),new Set())?.name,keeper.name);
     assert.equal(matchSolution(match,0,keeper.name,new Set([keeper.name])),undefined);
     assert.equal(matchSolution(match,1,keeper.name,new Set()),undefined);
   }
@@ -277,5 +277,37 @@ test('World Cup does not repeat the same question in a daily round',()=>{
   for(let day=0;day<110;day++){
     const round=questions('world-cup-vault',random(day+1),7,day);
     assert.equal(new Set(round.map(({prompt})=>prompt.en)).size,7);
+  }
+});
+
+test('expanded practice contains playable geography assets and keeps v1 daily geography/football rosters',()=>{
+  const sizes=[['flag-master',48],['country-shape',48],['capital-challenge',48]] as const;
+  const day=dayNumber('2026-12-02');
+  for(const [id,size] of sizes){
+    const deck=questions(id,random(111),100,undefined,'hard');
+    assert.equal(deck.length,size,id);
+    assert.equal(new Set(deck.map((q)=>q.id)).size,size,id);
+    for(const q of deck)if(q.visual)assert.ok(existsSync('public'+q.visual),q.visual);
+    assert.equal(questions(id,random(day),100,day,'hard').length,33,id);
+  }
+  for(const id of ['football-journey','guess-the-player']){
+    assert.equal(written(id,random(9),100).length,practiceFootballers.length);
+    assert.equal(written(id,random(day),100,day).length,footballers.length);
+  }
+  const countries=questions('capital-challenge',random(11),100);
+  const added=countries.find((q)=>q.id==='aut')!;
+  assert.equal(added.choices[added.correct].es,'Viena');
+  assert.equal(radarDistance(radarGuess('Hristo Stoichkov')!,radarGuess('stoichkov')!).score,100);
+});
+
+test('each expanded question bank has unique playable prompts and answer choices in both languages',()=>{
+  for(const game of games.filter((entry)=>entry.engine==='quiz')){
+    for(const difficulty of ['easy','standard','hard'] as const){
+      const deck=questions(game.id,random(521),1000,undefined,difficulty);
+      for(const locale of locales){
+        assert.equal(new Set(deck.map((q)=>q.visual??q.prompt[locale])).size,deck.length,game.id+' '+difficulty+' '+locale);
+        for(const q of deck)assert.equal(new Set(q.choices.map((choice)=>choice[locale])).size,q.choices.length,q.id);
+      }
+    }
   }
 });

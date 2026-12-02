@@ -125,6 +125,14 @@ export const orbitBank = [
     b("When Neptune completes three orbits of the Sun, about how many does Pluto complete?","Cuando Neptuno completa tres vueltas alrededor del Sol, ¿cuántas completa Plutón aproximadamente?"),
     [b("2","2"),b("1","1"),b("3","3"),b("4","4")],
     b("Their orbital resonance keeps their closest approaches safely separated.","Su resonancia orbital evita que los dos cuerpos se acerquen demasiado entre sí."),neptune,2),
+  quiz("orbit-messenger",b("Which spacecraft was the first to orbit Mercury?","¿Qué nave fue la primera en orbitar Mercurio?"),
+    [b("MESSENGER","MESSENGER"),b("Mariner 10","Mariner 10"),b("Pioneer 10","Pioneer 10"),b("Voyager 2","Voyager 2")],b("MESSENGER orbited Mercury in 2011; Mariner 10 had flown by it earlier.","MESSENGER orbitó Mercurio en 2011; Mariner 10 ya lo había sobrevolado."),"https://science.nasa.gov/deep-space-exploration/",1),
+  quiz("orbit-farside",b("Which spacecraft returned the first photographs of the far side of the Moon?","¿Qué nave obtuvo las primeras fotografías de la cara oculta de la Luna?"),
+    [b("Luna 3","Luna 3"),b("Luna 2","Luna 2"),b("Surveyor 1","Surveyor 1"),b("Lunokhod 1","Lunojod 1")],b("The Soviet Luna 3 probe sent the first images back in 1959.","La sonda soviética Luna 3 envió las primeras imágenes en 1959."),"https://science.nasa.gov/deep-space-exploration/",2),
+  quiz("orbit-venus-soft",b("Which robotic spacecraft first landed softly and returned data from the surface of Venus?","¿Qué sonda aterrizó suavemente y envió datos desde la superficie de Venus por primera vez?"),
+    [b("Venera 7","Venera 7"),b("Venera 3","Venera 3"),b("Venera 4","Venera 4"),b("Mariner 2","Mariner 2")],b("Venera 7 transmitted from the Venusian surface in 1970.","Venera 7 transmitió desde la superficie de Venus en 1970."),"https://science.nasa.gov/deep-space-exploration/",2),
+  quiz("orbit-lunokhod",b("Which mission deployed the first rover on the Moon?","¿Qué misión desplegó el primer vehículo lunar?"),
+    [b("Luna 17","Luna 17"),b("Luna 16","Luna 16"),b("Surveyor 1","Surveyor 1"),b("Luna 9","Luna 9")],b("Luna 17 carried the Lunokhod 1 rover to the Moon in 1970.","Luna 17 llevó el vehículo Lunojod 1 a la Luna en 1970."),"https://science.nasa.gov/deep-space-exploration/",0),
 ];
 
 export const earthBank = [
@@ -228,6 +236,14 @@ export const earthBank = [
     b("Viewed on a map, which way do the major wind-driven subtropical gyres generally circulate?","Vistos en un mapa, ¿en qué sentido suelen girar los grandes giros oceánicos subtropicales impulsados por el viento?"),
     [b("Clockwise in the north and counterclockwise in the south","En sentido horario en el norte y antihorario en el sur"),b("Counterclockwise in the north and clockwise in the south","En sentido antihorario en el norte y horario en el sur"),b("Clockwise in both hemispheres","En sentido horario en ambos hemisferios"),b("Counterclockwise in both hemispheres","En sentido antihorario en ambos hemisferios")],
     b("The Coriolis effect deflects surface currents in opposite directions in the two hemispheres.","El efecto de Coriolis desvía las corrientes superficiales en sentidos opuestos en los dos hemisferios."),"https://oceanservice.noaa.gov/education/tutorial_currents/04currents3.html",2),
+  quiz("earth-steam-vent",b("Which volcanic feature releases steam and other gases through an opening in the ground?","¿Qué fenómeno volcánico libera vapor y otros gases por una abertura del suelo?"),
+    [b("Fumarole","Fumarola"),b("Lava tube","Tubo de lava"),b("Volcanic bomb","Bomba volcánica"),b("Glacial moraine","Morrena glaciar")],
+    b("A fumarole vents steam and other gases from the ground.","Una fumarola expulsa vapor y otros gases a través del suelo."),"https://pubs.usgs.gov/gip/volc/geysers.html",0),
+  quiz("earth-san-andreas",b("Which type of plate boundary is the San Andreas Fault?","¿Qué tipo de límite tectónico es la falla de San Andrés?"),
+    [b("Transform","Transformante"),b("Divergent","Divergente"),b("Oceanic subduction","De subducción oceánica"),b("Continental collision","De colisión continental")],b("The Pacific and North American plates slide horizontally past each other at the fault.","Las placas del Pacífico y de Norteamérica se deslizan horizontalmente entre sí en la falla."),"https://pubs.usgs.gov/gip/dynamic/understanding.html",1),
+  quiz("earth-geyser-mechanism",b("What can happen when superheated groundwater rises quickly in a geyser?","¿Qué puede suceder cuando el agua subterránea sobrecalentada sube deprisa por un géiser?"),
+    [b("Some flashes into steam, ejecting water","Parte se convierte de golpe en vapor y expulsa agua"),b("It freezes and expands","Se congela y se expande"),b("It condenses into a denser liquid","Se condensa en un líquido más denso"),b("Dissolved salts crystallize to force it upward","Las sales disueltas cristalizan y la empujan hacia arriba")],
+    b("As pressure drops, some liquid becomes steam and propels the remaining water upward.","Al bajar la presión, parte del líquido se convierte en vapor y propulsa el resto del agua hacia arriba."),"https://www.usgs.gov/faqs/what-relationship-between-volcanism-and-geysers-and-hot-springs-yellowstone",2),
 ];
 
 export const generalBank = [
@@ -295,6 +311,14 @@ export const generalBank = [
     b("In which year was the first collected edition of Shakespeare’s plays, the First Folio, published?","¿En qué año se publicó la primera edición recopilada de las obras de Shakespeare, el Primer Folio?"),
     [b("1623","1623"), b("1616","1616"), b("1632","1632"), b("1599","1599")],
     b("The First Folio appeared in 1623, seven years after Shakespeare’s death. The Second Folio appeared in 1632.","El Primer Folio apareció en 1623, siete años después de la muerte de Shakespeare. El Segundo Folio apareció en 1632."), "https://www.folger.edu/explore/shakespeare-in-print/first-folio/", 2),
+  quiz("quiz-starry-night",b("Who painted The Starry Night?","¿Quién pintó La noche estrellada?"),
+    [b("Vincent van Gogh","Vincent van Gogh"),b("Claude Monet","Claude Monet"),b("Paul Cézanne","Paul Cézanne"),b("Paul Gauguin","Paul Gauguin")],b("Van Gogh painted it in Saint-Rémy in 1889.","Van Gogh la pintó en Saint-Rémy en 1889."),"https://www.moma.org/collection/works/79802",0),
+  quiz("quiz-curie-awards",b("In which two fields did Marie Curie win Nobel Prizes?","¿En qué dos disciplinas ganó premios Nobel Marie Curie?"),
+    [b("Physics and Chemistry","Física y Química"),b("Chemistry and Medicine","Química y Medicina"),b("Physics and Peace","Física y Paz"),b("Physics and Literature","Física y Literatura")],b("Curie shared the 1903 Physics award and won the 1911 Chemistry award.","Curie compartió el premio de Física de 1903 y ganó el de Química de 1911."),"https://www.nobelprize.org/prizes/facts/nobel-prize-facts/",1),
+  quiz("quiz-machu-civilization",b("Which civilization built Machu Picchu?","¿Qué civilización construyó Machu Picchu?"),
+    [b("Inca","Inca"),b("Maya","Maya"),b("Aztec","Azteca"),b("Moche","Moche")],b("UNESCO identifies the site as an exceptional example of Inca architecture.","La UNESCO identifica el lugar como un ejemplo excepcional de arquitectura inca."),"https://whc.unesco.org/en/list/274/",0),
+  quiz("quiz-marie-elements",b("Which two new elements are named in Marie Curie’s 1911 Nobel Prize motivation?","¿Qué dos elementos nuevos se citan en la motivación del Nobel de Marie Curie de 1911?"),
+    [b("Radium and polonium","Radio y polonio"),b("Radium and radon","Radio y radón"),b("Polonium and uranium","Polonio y uranio"),b("Actinium and radon","Actinio y radón")],b("The 1911 prize recognized work on radium and polonium, including the isolation of radium.","El premio de 1911 reconoció sus estudios del radio y el polonio, incluido el aislamiento del radio."),"https://www.nobelprize.org/prizes/facts/nobel-prize-facts/",2),
 ];
 
 const yes = b('True','Verdadero');
@@ -330,4 +354,8 @@ export const factBank = [
   { ...quiz("fact-orbital-4",
       b("Callisto participates in the same 4:2:1 orbital resonance as the other three Galilean moons.","Calisto participa en la misma resonancia orbital 4:2:1 que las otras tres lunas galileanas."), [yes,no],
       b("That resonance involves Io, Europa and Ganymede.","Esa resonancia incluye Ío, Europa y Ganímedes."), ganymede, 2), correct: 1 },
+  {...quiz("fact-sanger-two",b("Frederick Sanger won the Nobel Prize in Chemistry twice.","Frederick Sanger ganó dos veces el Nobel de Química."),[yes,no],b("He won in 1958 for work on proteins and in 1980 for work on DNA sequencing.","Ganó en 1958 por sus trabajos sobre las proteínas y en 1980 por sus trabajos de secuenciación del ADN."),"https://www.nobelprize.org/prizes/facts/nobel-prize-facts/",1),correct:0},
+  {...quiz("fact-luna-rocks",b("Luna 16 returned a sample of lunar soil to Earth.","Luna 16 devolvió a la Tierra una muestra de suelo lunar."),[yes,no],b("It was the first robotic mission to return lunar soil.","Fue la primera misión robótica en traer suelo lunar."),"https://science.nasa.gov/deep-space-exploration/",2),correct:0},
+  {...quiz("fact-starry-watercolour",b("The Starry Night at MoMA is a watercolour.","La noche estrellada del MoMA es una acuarela."),[yes,no],b("MoMA records it as an oil painting on canvas.","El MoMA la cataloga como óleo sobre lienzo."),"https://www.moma.org/collection/works/79802",1),correct:1},
+  {...quiz("fact-machu-peru",b("Machu Picchu is in Peru.","Machu Picchu se encuentra en Perú."),[yes,no],b("The historic sanctuary is in the Peruvian Andes.","El santuario histórico está en los Andes peruanos."),"https://whc.unesco.org/en/list/274/",0),correct:0},
 ];
