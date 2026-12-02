@@ -1,13 +1,24 @@
 import type { NextRequest } from 'next/server';
 import { apiResult,readBody } from '@/lib/server/http';
-import { currentUser } from '@/lib/server/supabase';
+import { userClient } from '@/lib/server/supabase';
 import { practiceRow,progressInput } from '@/lib/server/progress';
 import { gameById } from '@/lib/catalog';
 import type { PlayerProgress } from '@/lib/progress';
 
+async function progressIdentity(){
+  const client=await userClient();
+  if(!client)return {failure:apiResult({error:'signin'},401)};
+  const {data,error}=await client.auth.getUser();
+  if(error?.name==='AuthRetryableFetchError'||error?.status===429||(error?.status??0)>=500){
+    return {failure:apiResult({error:'unavailable'},503)};
+  }
+  if(error||!data.user)return {failure:apiResult({error:'signin'},401)};
+  return {client,user:data.user};
+}
+
 export async function GET(){
-  const identity=await currentUser();
-  if(!identity)return apiResult({error:'signin'},401);
+  const identity=await progressIdentity();
+  if(identity.failure)return identity.failure;
   const {client,user}=identity;
   const uid=user.id;
   const [favorites,results,visits,summary]=await Promise.all([
@@ -34,8 +45,8 @@ export async function GET(){
 export async function POST(request:NextRequest){
   const payload=await readBody(request,progressInput);
   if(!payload)return apiResult({error:'invalid'},400);
-  const identity=await currentUser();
-  if(!identity)return apiResult({error:'signin'},401);
+  const identity=await progressIdentity();
+  if(identity.failure)return identity.failure;
   if(identity.user.id!==payload.account)return apiResult({error:'account-changed'},409);
   const {client,user}=identity;
   const uid=user.id;
