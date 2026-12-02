@@ -49,3 +49,11 @@ El catàleg de 34 jocs té onze qüestionaris. Les proves unitàries comproven l
 ## Ampliació de futbol
 
 Les proves unitàries comproven que cada portada tingui un fitxer propi, que les cruïlles tinguin una solució sense repeticions, que els partits tinguin onze titulars i que cada filtre retorni parelles comparables. Playwright cobreix els escuts, les dues pistes, una alineació, la revelació d'una casella i els dos jocs afegits.
+
+## Controls de joc i reptes a 320 píxels
+
+Els recorreguts Playwright de convidat comproven la llista de reptes en una columna a 320 px, el marcador de progrés del dia i l'accés tàctil a pausa, represa i tauler. El repte diari de banderes comprova el focus de represa amb teclat, el bloqueig del tauler durant la pausa i l'actualització del marcador en acabar.
+
+## Rotació de preguntes en pràctica
+
+Les proves unitàries comparen dues rondes consecutives en tots els qüestionaris de selecció múltiple i a cada dificultat. També comproven que, quan s’esgoten les preguntes elegibles, es recuperen primer les menys recents, i que l’historial de pràctica no modifica el repte diari UTC. Playwright completa dues rondes de Deep Earth en difícil amb una recàrrega entremig i comprova que no comparteixen preguntes.

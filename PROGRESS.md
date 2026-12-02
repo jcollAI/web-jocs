@@ -25,3 +25,8 @@
 - Club Routes utilitza escuts originals amb sigles. Eleven Reveal demana l'onze d'un partit real per posicions. Crossclub genera taulers resolubles amb el banc ampliat i permet revelar qualsevol casella.
 - Higher|Lower inclou estadístiques de jugadors i títols de clubs amb competició i període explícits. Player Signal comença amb dues pistes. World Cup Vault inclou preguntes sobre golejadors i partits amb marcador.
 - Touchline Rivals té mode diari, rival de màquina i dos jugadors al mateix dispositiu amb rellotges opcionals per torn. Player Radar té mode diari i pràctica i compara selecció, posició i clubs.
+
+## 2 de desembre de 2026: pràctica i reptes al mòbil
+
+- La pràctica guarda al navegador les preguntes mostrades per joc i dificultat i prioritza les que encara no s’han vist. Els reptes diaris mantenen la selecció UTC independent de l’historial.
+- Les targetes de repte mostren el joc, l’estat i el progrés del dia al dispositiu. S’han ampliat els controls tàctils i s’ha millorat la pausa amb teclat.

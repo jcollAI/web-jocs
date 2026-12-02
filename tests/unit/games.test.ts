@@ -53,6 +53,30 @@ test('quiz rounds have localized unique choices, explanations and assets in ever
   }
 });
 
+test('two consecutive practice rounds avoid the same questions in every quiz and difficulty',()=>{
+  for(const game of games.filter((entry)=>entry.engine==='quiz')){
+    for(const difficulty of ['easy','standard','hard'] as const){
+      const size=roundsByDifficulty[difficulty];
+      const first=questions(game.id,random(112),size,undefined,difficulty);
+      const next=questions(game.id,random(112),size,undefined,difficulty,first.map(({id})=>id).reverse());
+      assert.equal(next.length,size,game.id+' '+difficulty);
+      assert.equal(new Set(next.map(({id})=>id)).size,size,game.id+' '+difficulty);
+      assert.ok(next.every(({id})=>!first.some((previous)=>previous.id===id)),game.id+' '+difficulty);
+      if(difficulty==='hard'&&first.every(({tier})=>tier===2)){
+        assert.ok(next.every(({tier})=>tier!==0),game.id);
+      }
+    }
+  }
+});
+
+test('practice recycles least-recent questions when it exhausts the allowed tiers',()=>{
+  const pool=questions('deep-earth',random(8),100,undefined,'hard')
+    .filter(({tier})=>tier!==0);
+  const recent=pool.map(({id})=>id);
+  const round=questions('deep-earth',random(55),7,undefined,'hard',recent);
+  assert.deepEqual(new Set(round.map(({id})=>id)),new Set(recent.slice(-7)));
+});
+
 test('curated and data-driven quizzes draw from a different question tier for each difficulty',()=>{
   for(const id of ['true-or-false','knowledge-battle','orbit-logic','element-lab','deep-earth','world-cup-vault']){
     for(const [difficulty,tier] of [['easy',0],['standard',1],['hard',2]] as const){
@@ -94,7 +118,7 @@ test('related flags, complete World Cup clues and alternating hard sequences hav
 test('UTC daily questions rotate deterministically without repeating the immediately prior set',()=>{
   const today=dayNumber('2026-11-29');
   const set=(day:number)=>questions('flag-master',random(day),5,day);
-  assert.deepEqual(set(today),set(today));
+  assert.deepEqual(set(today),questions('flag-master',random(today),5,today,'standard',set(today).map(({id})=>id)));
   assert.deepEqual(set(today).filter((q)=>set(today-1).some(({id})=>q.id===id)),[]);
   assert.equal(utcDate(Date.parse('2026-11-29T23:59:59Z')),'2026-11-29');
   assert.equal(nextReset(Date.parse('2026-11-29T23:59:59Z')),Date.parse('2026-11-30T00:00:00Z'));

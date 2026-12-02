@@ -53,6 +53,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   const [shareMessage,setShareMessage]=useState('');
   const [shareText,setShareText]=useState('');
   const startedSession=useRef<Session | undefined>(undefined);
+  const pauseButton=useRef<HTMLButtonElement>(null);
   const pauseStart=useRef(0);
   const pauseTime=useRef(0);
   const state=useArcade();
@@ -86,7 +87,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   },[best,game.id]);
 
   function togglePause(){
-    if(paused){pauseTime.current+=performance.now()-pauseStart.current;pauseStart.current=0;}
+    if(paused){pauseTime.current+=performance.now()-pauseStart.current;pauseStart.current=0;pauseButton.current?.focus({preventScroll:true});}
     else pauseStart.current=performance.now();
     setPaused(!paused);
   }
@@ -114,7 +115,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
       {daily&&<span className="hero-label"><CalendarDays size={15}/> {t('Daily challenge','Reto diario')}</span>}
       <h2>{daily?t('Play today’s challenge','Juega el reto de hoy'):endless?t('Endless mode','Modo infinito'):t('Ready to play?','¿Todo listo?')}</h2>
       <p>{game.rules[locale]}</p>
-      <div className="row">
+      <div className="row game-start-actions">
         {!daily&&game.engine!=='crossword'&&<label className="field">{t('Difficulty','Dificultad')}<select value={difficulty} onChange={(event)=>setDifficulty(event.target.value as Difficulty)}>
           <option value="easy">{t('Easy','Fácil')}</option><option value="standard">{t('Standard','Normal')}</option><option value="hard">{t('Hard','Difícil')}</option>
         </select></label>}
@@ -129,13 +130,13 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   return <section className="game-stage" aria-label={game.title[locale]}>
     <div className="stage-toolbar">
       <strong>{session.day ? t('Daily','Diario')+' · '+session.day : session.endless ? t('Endless','Infinito') : t('Practice','Práctica')}</strong>
-      <div className="row">
-        {!outcome&&<button className="btn secondary" type="button" onClick={togglePause}>{paused?<Play size={15}/>:<Pause size={15}/>} {paused?t('Resume','Reanudar'):t('Pause','Pausar')}</button>}
+      <div className="row stage-actions">
+        {!outcome&&<button ref={pauseButton} className="btn secondary" type="button" aria-expanded={paused} aria-controls={paused?"game-pause":undefined} onClick={togglePause}>{paused?<Play size={15}/>:<Pause size={15}/>} {paused?t('Resume','Reanudar'):t('Pause','Pausar')}</button>}
         <button className="btn secondary" type="button" onClick={start}><RotateCcw size={15}/>{t('Restart','Reiniciar')}</button>
         <button className="icon-btn" type="button" aria-label={t('Exit game','Salir del juego')} onClick={()=>{startedSession.current=undefined;setSession(undefined);setOutcome(undefined);}}><X size={16}/></button>
       </div>
     </div>
-    <div className="stage-content">
+    <div className={paused?"stage-content is-paused":"stage-content"}>
       {outcome ? <div className="results">
         <Trophy size={27} style={{color:'var(--violet)'}}/>
         <h2>{t('Run complete','Partida completa')}</h2>
@@ -157,7 +158,16 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
         <div className="engine-container" inert={paused}>
           <Engine key={session.id} locale={locale} game={game} seed={session.seed} day={session.day ? dayNumber(session.day) : undefined} difficulty={session.difficulty} endless={session.endless} paused={paused} onFinish={finish}/>
         </div>
-        {paused&&<div className="game-pause"><button className="btn primary" type="button" onClick={togglePause}><Play size={17}/>{t('Resume game','Reanudar partida')}</button></div>}
+        {paused&&<div id="game-pause" className="game-pause" role="group" aria-labelledby="paused-title" onKeyDown={(event)=>{if(event.key==='Escape'){event.preventDefault();togglePause();}}}>
+          <div className="pause-panel">
+            <Pause size={23} aria-hidden="true"/>
+            <h2 id="paused-title">{t('Game paused','Partida en pausa')}</h2>
+            <p>{t('Resume when you’re ready.','Reanuda cuando quieras.')}</p>
+            <button ref={(button)=>{button?.focus({preventScroll:true});}} className="btn primary" type="button" onClick={togglePause}>
+              <Play size={17} aria-hidden="true"/>{t('Resume game','Reanudar partida')}
+            </button>
+          </div>
+        </div>}
       </>}
     </div>
   </section>;

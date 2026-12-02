@@ -123,8 +123,14 @@ test('daily game is deterministic and saves score, streak and share text on this
   await page.getByRole('link',{name:'Play the challenge'}).click();
   await expect(page).toHaveURL(/flag-master\?mode=daily$/);
   await page.getByRole('button',{name:'Start game'}).click();
-  await page.getByRole('button',{name:'Pause',exact:true}).click();
-  await page.getByRole('button',{name:'Resume game'}).click();
+  const pause = page.getByRole('button',{name:'Pause',exact:true});
+  await pause.click();
+  const resume = page.getByRole('button',{name:'Resume game'});
+  await expect(resume).toBeFocused();
+  await expect(page.locator('.engine-container')).toHaveAttribute('inert','');
+  await resume.press('Escape');
+  await expect(pause).toBeFocused();
+  await expect(page.locator('.engine-container')).not.toHaveAttribute('inert','');
   for(const [round,question] of list.entries()){
     const option=page.getByRole('button',{name:question.choices[question.correct].en,exact:true});
     await option.click();
@@ -139,6 +145,9 @@ test('daily game is deterministic and saves score, streak and share text on this
   await expect(page.getByText('500 pts').first()).toBeVisible();
   await page.getByRole('link',{name:'Daily challenges',exact:true}).click();
   await expect(page.getByText('Played today')).toBeVisible();
+  await expect(page.getByRole('progressbar',{name:'Today on this device'})).toHaveAttribute('value','1');
+  await expect(page.getByRole('link',{name:/World Daily/})).toContainText('Flag Sprint');
+  await expect(page.getByText('1/5 completed')).toBeVisible();
 });
 
 test('guest navigation, preferences, search and accessibility',async({page})=>{
@@ -175,7 +184,7 @@ test('guest navigation, preferences, search and accessibility',async({page})=>{
 });
 
 test('mobile navigation and touch controls stay visible and fit the viewport',async({browser,baseURL})=>{
-  const phone=await browser.newContext({...devices['iPhone 13'],baseURL});
+  const phone=await browser.newContext({...devices['iPhone 13'],viewport:{width:320,height:680},baseURL});
   try{
     const page=await phone.newPage();
     await page.goto('/es');
@@ -183,9 +192,16 @@ test('mobile navigation and touch controls stay visible and fit the viewport',as
     await expect(page.getByRole('navigation',{name:'Navegación móvil'})).toBeVisible();
     await page.getByRole('navigation',{name:'Navegación móvil'}).getByRole('link',{name:'Retos'}).tap();
     for(const item of challenges)await expect(page.getByRole('link',{name:new RegExp(item.title.es)}).last()).toBeVisible();
+    await expect(page.getByRole('progressbar',{name:'Hoy en este dispositivo'})).toHaveAttribute('value','0');
+    expect(await page.locator('.daily-grid').evaluate((grid)=>getComputedStyle(grid).gridTemplateColumns.split(' ').length)).toBe(1);
     const game=gameById('number-merge')!;
     await page.goto('/es/juegos/'+game.slug.es);
     await page.getByRole('button',{name:'Empezar partida'}).tap();
+    const exit = page.getByRole('button',{name:'Salir del juego'});
+    expect((await exit.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    await page.getByRole('button',{name:'Pausar',exact:true}).tap();
+    await expect(page.getByRole('heading',{name:'Partida en pausa'})).toBeVisible();
+    await page.getByRole('button',{name:'Reanudar partida'}).tap();
     await page.getByRole('button',{name:'Soltar en columna 1'}).tap();
     await expect(page.locator('.merge-filled')).toHaveCount(1);
     const widths=await page.evaluate(()=>({ viewport:window.innerWidth,content:document.documentElement.scrollWidth }));

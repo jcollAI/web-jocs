@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { Check, ChevronRight, Lightbulb, X } from 'lucide-react';
 import { say } from '@/lib/i18n';
 import { comparisons, questions, timelines, written } from '@/lib/games/questions';
+import { readQuizHistory, rememberQuizQuestion } from '@/lib/games/quiz-history';
 import { footballers } from '@/lib/games/football';
 import { footballPeriodLabels, footballStatLabels, footballStats } from '@/lib/games/football-stats';
 import { countries } from '@/lib/games/geography';
@@ -16,13 +17,18 @@ import { RouteBadges } from './club-badge';
 export function Quiz(run: RunProps) {
   const { game, locale, seed, day, difficulty, onFinish } = run;
   const t = (en: string, es: string) => say(locale,en,es);
-  const list = useMemo(() => questions(game.id,random(seed),roundsByDifficulty[difficulty],day,difficulty),[game.id,seed,difficulty,day]);
+  // GameHost keys the engine by session, so this snapshot stays fixed while playing.
+  const [list] = useState(() => questions(game.id,random(seed),roundsByDifficulty[difficulty],day,difficulty,
+    day===undefined ? readQuizHistory(game.id,difficulty) : []));
   const [index,setIndex] = useState(0);
   const [selected,setSelected] = useState<number>();
   const [score,setScore] = useState(0);
   const [lifeline,setLifeline] = useState<number>();
   const [removed,setRemoved] = useState<number>();
   const question = list[index];
+  useEffect(() => {
+    if(day===undefined)rememberQuizQuestion(game.id,difficulty,question.id);
+  },[day,difficulty,game.id,question.id]);
   function answer(choice: number) {
     if (selected !== undefined) return;
     setSelected(choice);

@@ -348,3 +348,45 @@ svg { flex-shrink: 0; }
 .radar-results { display:grid; padding:0; margin:0; list-style:none; gap:.45rem; }
 .radar-results li { display:grid; padding:.6rem; gap:.45rem; border:1px solid var(--border); border-radius:.65rem; }
 .radar-results progress { width:100%; accent-color:var(--violet); }
+
+/* Daily challenges and shared play controls */
+.daily-challenges { display: grid; gap: 12px; }
+.daily-progress { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 6px 12px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 11px; background: var(--panel); font-size: .79rem; }
+.daily-progress label { display: grid; flex: 1 1 12rem; gap: 5px; font-weight: 650; }
+.daily-progress progress { display: block; width: min(100%, 24rem); height: .55rem; accent-color: var(--violet-deep); }
+.daily-progress > span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.daily-grid > li { min-width: 0; }
+.daily-card { height: 100%; min-height: 92px; background: linear-gradient(140deg, color-mix(in srgb,var(--accent) 9%,var(--panel)),var(--panel) 70%); }
+.daily-details { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.daily-card strong { font-size: .87rem; line-height: 1.2; }
+.daily-card small { margin: 0; font-size: .72rem; line-height: 1.25; }
+.daily-state { display: inline-flex; align-items: center; gap: 3px; color: var(--violet); font-size: .72rem; font-weight: 680; }
+.daily-state.is-done { color: var(--success); }
+.game-start-actions { align-items: end; }
+.stage-toolbar { align-items: center; }
+.stage-toolbar .btn, .stage-toolbar .icon-btn, .game-start-actions :is(.btn,select), .game-pause .btn { min-height: 44px; }
+.stage-toolbar .icon-btn { min-width: 44px; }
+.stage-toolbar > strong { min-width: 0; font-size: .875rem; overflow-wrap: anywhere; }
+.stage-content.is-paused { min-height: 300px; }
+.game-pause { padding: 16px; background: color-mix(in srgb,var(--bg) 93%,transparent); }
+.pause-panel { width: min(100%, 320px); display: grid; justify-items: center; gap: 10px; text-align: center; padding: clamp(16px,4vw,25px); border: 1px solid var(--border); border-radius: 13px; background: var(--panel); box-shadow: 0 12px 30px #0003; }
+.pause-panel > svg { color: var(--violet); }
+.pause-panel h2 { font-size: 1.4rem; }
+.pause-panel p { color: var(--muted); font-size: .88rem; }
+@media (max-width: 470px) {
+  .game-cover::after { background: linear-gradient(90deg,#111020f7,#111020cb 64%,#11102087); }
+  .game-start-actions { width: 100%; display: grid; grid-template-columns: minmax(0,1fr); align-items: stretch; }
+  .game-cover .game-start-actions .field { display: grid; margin: 0; }
+  .game-start-actions .btn { justify-content: center; }
+  .stage-toolbar { padding-inline: 9px; }
+  .stage-actions { width: 100%; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) 44px; gap: 6px; }
+  .stage-actions .btn { justify-content: center; padding-inline: 5px; }
+  .stage-actions .icon-btn:last-child { grid-column: 3; }
+  .stage-content { padding-inline: 11px; }
+  .results .row .btn { min-height: 44px; }
+}
+@media (max-width: 350px) {
+  .daily-grid { grid-template-columns: minmax(0,1fr); gap: 7px; }
+  .daily-card { min-height: 66px; padding-inline: 11px; }
+  .daily-arrow { display: block; }
+}

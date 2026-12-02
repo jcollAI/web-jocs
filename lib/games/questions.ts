@@ -90,10 +90,26 @@ const preferredTiers: Record<Difficulty, QuestionTier[]> = {
   hard: [2,1,0],
 };
 
-function tieredQuestions(pool: Question[], count: number, rng: () => number, difficulty: Difficulty) {
+function leastRecent<T extends { id: string }>(pool: T[], rng: () => number, recent: readonly string[], tierOrder?: (question: T) => number) {
+  // The stored order is newest first. Shuffle ties (especially unseen questions).
+  const rank = new Map(recent.map((id,index) => [id,index]));
+  return shuffled(pool,rng).sort((a,z) => {
+    const aRecency=rank.get(a.id);
+    const zRecency=rank.get(z.id);
+    if(aRecency===undefined&&zRecency===undefined)return (tierOrder?.(a)??0)-(tierOrder?.(z)??0);
+    if(aRecency===undefined)return -1;
+    if(zRecency===undefined)return 1;
+    return zRecency-aRecency;
+  });
+}
+
+function tieredQuestions(pool: Question[], count: number, rng: () => number, difficulty: Difficulty, recent: readonly string[]) {
   const priority = preferredTiers[difficulty];
-  return shuffled(pool,rng)
-    .sort((a,z) => priority.indexOf(a.tier ?? 0)-priority.indexOf(z.tier ?? 0))
+  const tierOrder = (question: Question) => priority.indexOf(question.tier ?? 0);
+  // If the preferred tier runs low, use a neighbouring tier before recycling.
+  // Never use Easy in Hard or Hard in Easy when nearer questions can fill a round.
+  const nearby = difficulty==='standard' ? pool : pool.filter((question)=>tierOrder(question)<2);
+  return leastRecent(nearby.length>=count ? nearby : pool,rng,recent,tierOrder)
     .slice(0,count)
     .sort((a,z) => (a.tier ?? 0)-(z.tier ?? 0));
 }
@@ -136,23 +152,29 @@ function sequenceQuestions(difficulty: Difficulty) {
   });
 }
 
-export function questions(id: string, rng: () => number, count: number, day?: number, difficulty: Difficulty = 'standard'): Question[] {
+export function questions(id: string, rng: () => number, count: number, day?: number, difficulty: Difficulty = 'standard', recent: readonly string[] = []): Question[] {
+  let pool: Question[];
   if (id === 'flag-master' || id === 'country-shape' || id === 'capital-challenge') {
-    return chosen(geographyQuestions(id,rng,difficulty),count,rng,day).map((question) => reorder(question,rng));
+    pool = geographyQuestions(id,rng,difficulty);
+  } else if (id === 'number-sequence') {
+    pool = sequenceQuestions(difficulty);
+  } else {
+    pool = quizBanks.get(id) ?? facts;
   }
-  const practice = id === 'number-sequence' ? sequenceQuestions(difficulty) : undefined;
-  if (practice) return chosen(practice,count,rng,day).map((question) => reorder(question,rng));
+  // The daily rotation is shared and independent of browser history.
+  if(day!==undefined)return chosen(pool,count,rng,day).map((question)=>reorder(question,rng));
 
-  const bank = quizBanks.get(id) ?? facts;
-  let selection = day === undefined ? tieredQuestions(bank,count,rng,difficulty) : chosen(bank,count,rng,day);
-  if(id==='world-cup-vault'&&day===undefined&&difficulty!=='easy'&&count>=3&&count<=7){
+  let selection: Question[];
+  if(id==='world-cup-vault'&&difficulty!=='easy'&&count>=3&&count<=7){
     const tier=difficulty==='hard'?2:1;
-    const scorer=shuffled(worldCupHistory.filter((item)=>item.id.startsWith('cup-scorer-')&&item.tier===tier),rng)[0];
-    const match=shuffled(worldCupHistory.filter((item)=>item.id.startsWith('cup-match-')),rng)[0];
-    const pairing=shuffled(worldCupBank.filter((item)=>item.tier===2),rng)[0];
+    const scorer=leastRecent(worldCupHistory.filter((item)=>item.id.startsWith('cup-scorer-')&&item.tier===tier),rng,recent)[0];
+    const match=leastRecent(worldCupHistory.filter((item)=>item.id.startsWith('cup-match-')),rng,recent)[0];
+    const pairing=leastRecent(worldCupBank.filter((item)=>item.tier===2),rng,recent)[0];
     const anchors=difficulty==='hard'?[scorer,match,pairing]:[scorer];
-    const options=bank.filter((item)=>item.tier===tier&&!anchors.some((anchor)=>anchor.prompt.en===item.prompt.en));
-    selection=shuffled([...anchors,...shuffled(options,rng).slice(0,count-anchors.length)],rng);
+    const options=leastRecent(pool.filter((item)=>item.tier===tier&&!anchors.some((anchor)=>anchor.id===item.id)),rng,recent);
+    selection=shuffled([...anchors,...options.slice(0,count-anchors.length)],rng);
+  } else {
+    selection=tieredQuestions(pool,count,rng,difficulty,recent);
   }
   return selection.map((question) => reorder(question,rng));
 }

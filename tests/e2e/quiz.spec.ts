@@ -50,3 +50,26 @@ test('the new chemistry quiz can be played on mobile in Spanish',async({browser,
     expect(fits).toBe(true);
   }finally{await mobile.close();}
 });
+
+test('practice avoids replaying questions after a complete round and a reload',async({page})=>{
+  const stage=page.locator('.game-stage');
+  async function completeRound(){
+    await page.goto('/en/games/deep-earth');
+    await page.getByLabel('Difficulty').selectOption('hard');
+    await page.getByRole('button',{name:'Start game'}).click();
+    const prompts: string[]=[];
+    for(let i=0;i<7;i++){
+      await expect(stage.locator('.counter')).toHaveText('Round '+(i+1)+' / 7');
+      prompts.push(await stage.locator('.exercise h2').innerText());
+      await stage.locator('.option').first().click();
+      await stage.getByRole('button',{name:i===6?'See results':'Next round'}).click();
+    }
+    await expect(stage.getByRole('heading',{name:'Run complete'})).toBeVisible();
+    return prompts;
+  }
+  const first=await completeRound();
+  const second=await completeRound();
+  expect(new Set(first).size).toBe(7);
+  expect(new Set(second).size).toBe(7);
+  expect(second.filter((prompt)=>first.includes(prompt))).toEqual([]);
+});

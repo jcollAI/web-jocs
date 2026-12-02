@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowRight, Award, Clock3, Earth, Flame, Gamepad2, Heart, Lightbulb, Play, Sparkles, Trophy, Type, Volleyball, Zap } from 'lucide-react';
+import { ArrowRight, Award, Check, Clock3, Earth, Flame, Gamepad2, Heart, Lightbulb, Play, Sparkles, Trophy, Type, Volleyball, Zap } from 'lucide-react';
 import { categories, categoryIds, categoryPath, challenges, games, gameById, gameCover, gamePath, type Category, type Game } from '@/lib/catalog';
 import { say, type Locale } from '@/lib/i18n';
 import { nextReset, utcDate } from '@/lib/games/random';
@@ -77,17 +77,31 @@ export function DailyCards({ locale }: { locale: Locale }) {
   const state = useArcade();
   const time = useSyncExternalStore(subscribeClock, readClock, blankClock);
   const today = time ? utcDate(time) : '';
-  return <div className="daily-grid">{challenges.map((challenge) => {
-    const Icon = icons[challenge.icon];
-    const game = gameById(challenge.gameId)!;
-    const done = state.results.some((entry) => entry.game === game.id && entry.day === today);
-    return <Link key={challenge.id} href={gamePath(locale,game) + '?mode=daily'} className="daily-card"
-      style={{ '--accent': categories[challenge.icon].color } as React.CSSProperties}>
-      <span className="daily-icon"><Icon size={22} /></span>
-      <div><strong>{challenge.title[locale]}</strong><small>{done ? say(locale,'Played today','Jugado hoy') : game.title[locale]}</small></div>
-      <ArrowRight size={16} className="daily-arrow" aria-hidden="true"/>
-    </Link>;
-  })}</div>;
+  const completed = new Set(state.results.filter((entry) => entry.day === today).map((entry) => entry.game));
+  const doneToday = challenges.filter((challenge) => completed.has(challenge.gameId)).length;
+  return <div className="daily-challenges">
+    <div className="daily-progress">
+      <label>{say(locale,'Today on this device','Hoy en este dispositivo')}
+        <progress value={doneToday} max={challenges.length}/>
+      </label>
+      <span>{doneToday}/{challenges.length} {say(locale,'completed','completados')}</span>
+    </div>
+    <ul className="daily-grid">{challenges.map((challenge) => {
+      const Icon = icons[challenge.icon];
+      const game = gameById(challenge.gameId)!;
+      const done = completed.has(game.id);
+      return <li key={challenge.id}><Link href={gamePath(locale,game) + '?mode=daily'} className="daily-card"
+        style={{ '--accent': categories[challenge.icon].color } as React.CSSProperties}>
+        <span className="daily-icon" aria-hidden="true"><Icon size={22} /></span>
+        <span className="daily-details"><strong>{challenge.title[locale]}</strong><small>{game.title[locale]}</small>
+          <span className={done ? 'daily-state is-done' : 'daily-state'}>{done && <Check size={12} aria-hidden="true"/>}
+            {done ? say(locale,'Played today','Jugado hoy') : say(locale,'Play challenge','Jugar al reto')}
+          </span>
+        </span>
+        <ArrowRight size={16} className="daily-arrow" aria-hidden="true"/>
+      </Link></li>;
+    })}</ul>
+  </div>;
 }
 
 export function Shelf({ locale, shelf, hideEmpty = false }: { locale: Locale; shelf: 'recent'|'favorites'; hideEmpty?: boolean }) {
