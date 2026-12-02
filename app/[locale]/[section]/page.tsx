@@ -66,11 +66,11 @@ export default async function SectionPage({params,searchParams}:Props){
     <DailyClock locale={locale}/><section className="home-section"><DailyCards locale={locale}/></section>
     {privilegedConfigured()&&<section className="prose-panel"><h2>{t('Compete online','Compite en línea')}</h2><p>{t('Play a server-verified set of football or capital-city questions.','Juega una ronda de fútbol o capitales con verificación en el servidor.')}</p>
       <Link className="btn secondary" href={pagePath(locale,'rankings')}>{t('Open leaderboards','Abrir clasificaciones')}</Link></section>}</>;
-  if(key==='favorites')return <>{intro(t('Saved on this device.','Guardados en este dispositivo.'))}<Shelf locale={locale} shelf="favorites"/></>;
+  if(key==='favorites')return <>{intro(t('Your saved games.','Tus juegos guardados.'))}<Shelf locale={locale} shelf="favorites"/></>;
   if(key==='settings')return <>{intro()}<Preferences locale={locale}/></>;
   if(key==='profile'){
     const identity=await currentUser();
-    return <>{intro(t('Your practice stats on this device.','Tus estadísticas de práctica en este dispositivo.'))}<PersonalStats locale={locale}/>
+    return <>{intro(t('Your practice records, activity and streaks.','Tus récords, actividad y rachas de práctica.'))}<PersonalStats locale={locale}/>
       <div className="prose-panel"><Link className="btn secondary" href={pagePath(locale,'account')}>{identity?t('Manage account','Gestionar cuenta'):t('Play with an account','Jugar con una cuenta')}</Link></div></>;
   }
   if(key==='duels'){
@@ -153,8 +153,8 @@ export default async function SectionPage({params,searchParams}:Props){
   const copy:Partial<Record<Section,[string,string]>>={
     about:[brand.name+' is a browser arcade with original short games and daily challenges. It covers football, geography, words, trivia, logic and arcade skills. The featured games are selected by the project team.',
       brand.name+' es un arcade de navegador con juegos cortos originales y retos diarios. Incluye fútbol, geografía, palabras, cultura general, lógica y habilidad. El equipo del proyecto selecciona los juegos destacados.'],
-    privacy:['Guest favorites, color preference and practice records are stored in your browser. If accounts are enabled, Supabase processes emails and session data. Optional public rankings show a username, avatar and verified score. This preview uses no advertising or analytics tags.',
-      'Los favoritos, el tema y los récords de invitado se guardan en tu navegador. Si las cuentas están habilitadas, Supabase trata el correo y los datos de sesión. Las clasificaciones públicas opcionales muestran nombre, avatar y puntuación verificada. Esta vista previa no usa etiquetas publicitarias ni analíticas.'],
+    privacy:['Guest favorites, color preference and practice records are stored in your browser. If accounts are enabled, Supabase processes email and session data and stores signed-in favorites, game activity and practice records. Optional public rankings show a username, avatar and verified score. This preview uses no advertising or analytics tags.',
+      'Los favoritos, el tema y los récords de invitado se guardan en tu navegador. Si las cuentas están habilitadas, Supabase trata el correo, los datos de sesión y guarda los favoritos, la actividad y los récords de práctica con sesión iniciada. Las clasificaciones públicas opcionales muestran nombre, avatar y puntuación verificada. Esta vista previa no usa etiquetas publicitarias ni analíticas.'],
     cookies:['The preview uses browser storage for game progress and preferences. Signed-in accounts use essential session cookies. You can change local privacy preferences in Settings.',
       'La vista previa usa almacenamiento del navegador para las partidas y preferencias. Las cuentas usan cookies de sesión esenciales. Puedes cambiar tus preferencias de privacidad en Ajustes.'],
     terms:['This preview is for testing free browser games. Use a nickname without personal information on public rankings. The content and scores can change as the platform is tested.',

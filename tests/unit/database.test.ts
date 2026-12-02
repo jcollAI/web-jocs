@@ -23,6 +23,7 @@ test('Postgres policies, privileged validation and moderation are enforced toget
     `);
     const sql=await readFile('supabase/migrations/20261129010000_arcade.sql','utf-8');
     await db.exec(sql);
+    await db.exec(await readFile('supabase/migrations/20261202010000_player_progress.sql','utf-8'));
     await db.exec(`insert into public.profiles(id,username,ranking_visible) values
        ('${member}','arcade_tester',true),('${outsider}','another_tester',false);
        insert into public.admin_members values ('${member}');`);
@@ -34,6 +35,21 @@ test('Postgres policies, privileged validation and moderation are enforced toget
     assert.equal((await db.query("update public.profiles set username='unpermitted' where id=$1 returning id",[member])).rows.length,0);
     await assert.rejects(db.query('select questions from public.ranked_runs'),/permission denied/i);
     await assert.rejects(db.query('select public.moderate_feedback(gen_random_uuid(),\'reviewed\')'),/42501|insufficient_privilege/i);
+    const practiceDay=utcDate();
+    await db.query("insert into public.practice_results (user_id,result_id,game,score,duration_ms,played_at,daily_date,difficulty) values ($1,gen_random_uuid(),'flag-master',200,50000,now(),$2,'standard')",[outsider,practiceDay]);
+    await db.query("select public.remember_player_visit('flag-master',now())");
+    await db.query("select public.remember_player_visit('flag-master',now()-interval '1 day')");
+    const visit=await db.query<{recent:boolean}>("select visited_at>now()-interval '1 hour' recent from public.player_game_visits");
+    assert.deepEqual(visit.rows,[{recent:true}]);
+    const summary=await db.query<{summary:unknown}>('select public.player_practice_summary() as summary');
+    assert.deepEqual(summary.rows[0].summary,{activeDays:[practiceDay],minutesMs:50000,records:[{game:'flag-master',difficulty:'standard',best:200,runs:1}]});
+    await assert.rejects(db.query("insert into public.player_game_visits values ($1,'flag-master',now())",[member]),/row-level security/i);
+    await db.exec(`set "request.jwt.claim.sub" = '${member}';`);
+    assert.equal((await db.query('select * from public.player_game_visits')).rows.length,0);
+    assert.deepEqual((await db.query<{summary:unknown}>('select public.player_practice_summary() as summary')).rows[0].summary,
+      {activeDays:[],minutesMs:0,records:[]});
+    await db.exec('reset role; set role anon;');
+    await assert.rejects(db.query('select public.player_practice_summary()'),/permission denied/i);
     await db.exec('reset role; set role service_role;');
     const questions=JSON.stringify(Array.from({length:5},()=>({prompt:{en:'Question',es:'Pregunta'},valid:['right'],explanation:{en:'Right',es:'Bien'}})));
     const day=utcDate();

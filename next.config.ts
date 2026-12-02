@@ -6,6 +6,7 @@ const development = process.env.NODE_ENV === 'development';
 
 export default {
   poweredByHeader: false,
+  ...(process.env.KIVORRA_CF_PREVIEW_ASSETS === "1" ? { images: { unoptimized: true } } : {}),
   async headers() {
     return [{
       source: '/:path*',

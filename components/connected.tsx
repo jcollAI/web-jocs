@@ -1,13 +1,13 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, Lock, Shield, Trophy } from 'lucide-react';
 import { accountAction, type FormMessage } from '@/lib/server/account-actions';
 import type { RankedChallenge, RankedView } from '@/lib/server/ranked';
 import type { Text, Locale } from '@/lib/i18n';
 import { pagePath,say } from '@/lib/i18n';
-import { useArcade } from '@/lib/storage';
+import { announceArcadeSession, forgetArcadeAccount, refreshArcadeAccount, useGuestArcade } from '@/lib/storage';
 
 const initial:FormMessage={ text:'',ok:false };
 const tFor=(locale:Locale)=>(en:string,es:string)=>say(locale,en,es);
@@ -18,6 +18,10 @@ export function AccountForm({ locale,mode,google }: { locale:Locale;mode:'signin
   const label=mode==='signin'?t('Sign in','Iniciar sesión'):mode==='signup'?t('Create account','Crear cuenta'):
     mode==='forgot'?t('Send recovery email','Enviar correo de recuperación'):t('Save new password','Guardar nueva contraseña');
   const path=pagePath(locale,'account');
+  useEffect(()=>{
+    if(mode!=='reset')forgetArcadeAccount();
+    announceArcadeSession(mode==='reset');
+  },[mode]);
   return <div className="prose-panel">
     <h2>{label}</h2>
     <form className="form-stack" action={action}>
@@ -59,12 +63,17 @@ export function ProfileForm({ locale, profile }: { locale:Locale;profile?: {user
 
 export function AccountData({ locale,deletion }: { locale:Locale;deletion:boolean }){
   const t=tFor(locale);
-  const state=useArcade();
+  const state=useGuestArcade();
   const [message,action,pending]=useActionState(accountAction.bind(null,locale),initial);
   const [deleteMessage,deleteAction,deleting]=useActionState(accountAction.bind(null,locale),initial);
+  useEffect(()=>{
+    void refreshArcadeAccount();
+    announceArcadeSession(true);
+  },[]);
+  useEffect(()=>{if(message.ok)void refreshArcadeAccount();},[message]);
   return <div className="prose-panel">
     <h2>{t('Your data','Tus datos')}</h2>
-    <p>{t('Copy favorites and practice records from this device into your account. Imported scores do not appear on competitive leaderboards.','Copia los favoritos y récords de práctica de este dispositivo a tu cuenta. Las puntuaciones importadas quedan fuera de las clasificaciones competitivas.')}</p>
+    <p>{t('Signed-in practice progress syncs between devices. You can also copy guest favorites and records from this browser. Practice scores do not appear on competitive leaderboards.','El progreso con sesión iniciada se sincroniza entre dispositivos. También puedes copiar los favoritos y récords de invitado de este navegador. Las puntuaciones de práctica no aparecen en las clasificaciones competitivas.')}</p>
     <div className="row">
       <form action={action}><input type="hidden" name="action" value="sync"/><input type="hidden" name="state" value={JSON.stringify({favorites:state.favorites,results:state.results})}/>
         <button className="btn secondary" disabled={pending||!state.favorites.length&&!state.results.length} type="submit">{t('Copy local progress','Copiar progreso local')}</button></form>

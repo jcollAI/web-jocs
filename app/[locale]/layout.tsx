@@ -6,6 +6,7 @@ import { brand, indexable, productionOrigin } from '@/lib/brand';
 import { isLocale } from '@/lib/i18n';
 import { notFound } from 'next/navigation';
 import { Shell } from '@/components/shell';
+import { authConfigured } from '@/lib/server/supabase';
 import { verifiedPublisher } from '@/lib/server/adsense';
 
 const publisher=verifiedPublisher();
@@ -23,5 +24,5 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  return <html lang={locale} suppressHydrationWarning><body><Shell locale={locale}>{children}</Shell></body></html>;
+  return <html lang={locale} suppressHydrationWarning><body><Shell locale={locale} connected={authConfigured()}>{children}</Shell></body></html>;
 }
