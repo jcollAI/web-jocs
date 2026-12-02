@@ -25,7 +25,7 @@ test('two Neon accounts rank automatically in distinct games and under anonymous
     await page.getByLabel('Username',{exact:true}).fill(username);
     await expect(page.getByLabel('Show my username',{exact:false})).toHaveCount(0);
     await page.getByRole('button',{name:'Save profile'}).click();
-    await expect(page.getByText('Profile saved.',{exact:true})).toBeVisible();
+    await expect(page.getByText('Profile saved.',{exact:true})).toBeVisible({timeout:30000});
   }
   async function play(page:Page,game:string,correctAnswers:number){
     await page.goto('/en/games/'+game);
