@@ -77,7 +77,7 @@ test('two Neon accounts rank automatically in distinct games and under anonymous
       await pages[i].getByLabel('Email',{exact:true}).fill(actor.email);
       await pages[i].getByLabel('Password',{exact:true}).fill(actor.password);
       await pages[i].getByRole('button',{name:'Sign in',exact:true}).click();
-      await expect(pages[i].getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+      await expect(pages[i].getByRole('button',{name:'Sign out',exact:true})).toBeVisible({timeout:30000});
       aliases[i]=(await pages[i].getByText(/^Player-[0-9a-f]{20}$/).textContent())!;
       if(i===0)await profile(pages[i],actor.username);
     }
@@ -89,10 +89,13 @@ test('two Neon accounts rank automatically in distinct games and under anonymous
     await arcade.goto('/en/games/snake');
     const start=arcade.waitForResponse(r=>r.url().endsWith('/api/game-activity')&&r.request().method()==='POST'
       &&r.request().postDataJSON().action==='start');
+    const finished=arcade.waitForResponse(r=>r.url().endsWith('/api/game-activity')&&r.request().method()==='POST'
+      &&r.request().postDataJSON().action==='finish');
     await arcade.getByRole('button',{name:'Start game'}).click();
     expect((await start).status()).toBe(200);
-    await arcade.waitForTimeout(300);
-    await arcade.getByRole('button',{name:'End run'}).click();
+    // Without steering, the snake eventually hits the wall and ends by itself.
+    await expect(arcade.getByRole('heading',{name:'Run complete'})).toBeVisible();
+    expect((await finished).status()).toBe(200);
     const board=arcade.getByRole('region',{name:'Game leaderboard'});
     const participant=board.getByRole('listitem').filter({hasText:aliases[0]});
     await expect(participant).toContainText('Recorded games');

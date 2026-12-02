@@ -30,6 +30,7 @@ export async function GET(request:NextRequest){
 }
 
 export async function POST(request:NextRequest){
+  const received=new Date().toISOString();
   const data=await readBody(request,input);
   if(!data)return apiResult({error:'invalid'},400);
   if(!gameById(data.game))return apiResult({error:'missing'},404);
@@ -39,7 +40,7 @@ export async function POST(request:NextRequest){
     const user=await currentUser();
     if(!user)return apiResult({error:'signin'},401);
     if(data.action==='start'){
-      const [row]=await sql`select public.start_game_activity(${user.id}::uuid,${data.game}) as token`;
+      const [row]=await sql`select public.start_game_activity(${user.id}::uuid,${data.game},${received}::timestamptz) as token`;
       return row?.token?apiResult({token:row.token}):apiResult({error:'unavailable'},503);
     }
     const [row]=await sql`select public.finish_game_activity(${user.id}::uuid,${data.game},${data.token}::uuid) as saved`;

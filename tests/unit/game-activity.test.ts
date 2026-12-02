@@ -11,7 +11,7 @@ test('normal game activity is automatic, per-game, anonymous and does not store 
   const pg=await PGlite.create();
   t.after(()=>pg.close());
   await pg.exec('create schema neon_auth; create table neon_auth."user" (id uuid primary key);');
-  for(const name of ['0001_arcade','0002_player_progress','0003_quiz_rankings','0004_automatic_ranking_aliases','0005_game_activity']){
+  for(const name of ['0001_arcade','0002_player_progress','0003_quiz_rankings','0004_automatic_ranking_aliases','0005_game_activity','0007_game_activity_entry_time']){
     await pg.exec(await readFile(new URL('../../db/migrations/'+name+'.sql',import.meta.url),'utf8'));
   }
   await pg.query('insert into neon_auth."user"(id) values ($1),($2)',[first,second]);
@@ -45,6 +45,9 @@ test('normal game activity is automatic, per-game, anonymous and does not store 
     assert.deepEqual(Object.keys(row).sort(),['alias','duration_ms','place','played_count']);
   }
 
+  const race=await pg.query<{token:string}>(
+    "select public.start_game_activity($1,$2,clock_timestamp()-interval '2 seconds') as token",[second,'flag-master']);
+  assert.equal(await finish(second,'flag-master',race.rows[0].token),true,'auth latency cannot erase a fast finish');
   const expired=await start(second,'snake');
   await pg.query("update game_activity_active set started_at=clock_timestamp()-interval '3 hours' where token=$1",[expired]);
   assert.equal(await finish(second,'snake',expired),false,'expired attempts do not rank');
