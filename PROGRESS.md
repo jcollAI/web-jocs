@@ -30,3 +30,5 @@
 
 - La pràctica guarda al navegador les preguntes mostrades per joc i dificultat i prioritza les que encara no s’han vist. Els reptes diaris mantenen la selecció UTC independent de l’historial.
 - Les targetes de repte mostren el joc, l’estat i el progrés del dia al dispositiu. S’han ampliat els controls tàctils i s’ha millorat la pausa amb teclat.
+
+- Orbit Logic i Deep Earth guanyen cinc preguntes difícils cadascun en anglès i castellà, amb fonts de la NASA, NOAA i USGS.
