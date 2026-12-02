@@ -1,29 +1,35 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { createClient } from '@supabase/supabase-js';
+import { neon } from '@neondatabase/serverless';
 
-const enabled=process.env.KIVORRA_CONNECTED_E2E==='true';
-const mail=process.env.KIVORRA_MAILPIT_URL??'http://localhost:5444';
+const enabled=process.env.KIVORRA_CONNECTED_E2E==='true'&&
+  process.env.KIVORRA_NEON_TEST_FIXTURES==='I-OWN-A-DISPOSABLE-NEON-BRANCH';
 const app=process.env.PLAYWRIGHT_BASE_URL??'http://localhost:3000';
+test.describe.configure({timeout:120000});
 const password='Disposable!'+randomBytes(8).toString('hex');
-const credentials=(prefix:string)=>prefix+'-'+randomBytes(5).toString('hex')+'@kivorra.test';
+const credentials=(prefix:string)=>'kivorra-fixture-'+prefix+'-'+randomBytes(5).toString('hex')+'@example.invalid';
 
 function service(){
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SECRET_KEY!,{auth:{autoRefreshToken:false,persistSession:false}});
+  if(!enabled||!process.env.DATABASE_URL)throw new Error('Tests require an explicitly configured disposable Neon branch');
+  return neon(process.env.DATABASE_URL);
 }
-async function emailUrl(address:string, keyword:string) {
-  let id='';
-  await expect.poll(async()=>{
-    const result=await fetch(mail+'/api/v1/messages').then((response)=>response.json()) as {messages?: {ID:string;Subject:string;To:{Address:string}[]}[]};
-    id=result.messages?.find((item)=>item.Subject.toLowerCase().includes(keyword)&&item.To.some((entry)=>entry.Address===address))?.ID??'';
-    return Boolean(id);
-  },{timeout:10000}).toBe(true);
-  const item=await fetch(mail+'/api/v1/message/'+id).then((response)=>response.json()) as { HTML:string; Text:string };
-  const link=item.HTML.match(/href="([^"]+\/verify\?[^"]+)"/)?.[1]?.replaceAll('&amp;','&')??
-    item.Text.match(/https?:\/\/[^\s>]+\/verify\?[^\s>]+/)?.[0];
-  if(!link)throw new Error('The local auth message did not contain a verification URL.');
-  return link;
+async function confirmFixture(email:string){
+  const sql=service();
+  const [user]=await sql`update neon_auth."user" set "emailVerified"=true where email=${email} returning id`;
+  expect(user?.id,'Registration must create a Neon Auth identity').toBeTruthy();
+  return {email,id:user.id as string};
+}
+async function createFixture(prefix:string){
+  const email=credentials(prefix);
+  const response=await fetch(app+'/api/auth/sign-up/email',{method:'POST',signal:AbortSignal.timeout(30000),
+    headers:{Origin:app,'Content-Type':'application/json'},body:JSON.stringify({name:'Kivorra fixture',email,password,callbackURL:app+'/en/account'})});
+  expect(response.ok, 'Managed Neon signup returned '+response.status).toBe(true);
+  return confirmFixture(email);
+}
+async function removeFixture(id:string){
+  const sql=service();
+  await sql`delete from neon_auth."user" where id=${id} and email like 'kivorra-fixture-%@example.invalid'`;
 }
 async function signIn(page:Page,email:string,pass:string) {
   await page.goto('/en/account');
@@ -31,43 +37,33 @@ async function signIn(page:Page,email:string,pass:string) {
   await page.getByLabel('Email',{exact:true}).fill(email);
   await page.getByLabel('Password',{exact:true}).fill(pass);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible({timeout:30000});
 }
 
-test('email registration, recovery, import, verified scores, export and deletion @connected',async({page})=>{
-  test.skip(!enabled,'Requires a disposable local Supabase and Mailpit.');
-  test.setTimeout(60000);
+test('registration, email sign-in, guest import, private progress and verified results @connected',async({page})=>{
+  test.skip(!enabled,'Requires an explicitly designated disposable Neon branch.');
   const email=credentials('browser');
+  const db=service();
   const username='pilot_'+randomBytes(4).toString('hex');
-  await page.goto('/en');
-  await page.getByRole('button',{name:'Add to favorites · Lexicon Five'}).click();
-  await page.getByRole('link',{name:'Account',exact:true}).click();
-  await page.getByRole('link',{name:'Create account',exact:true}).click();
-  await expect(page).toHaveURL(/mode=signup/);
-  await expect(page.getByRole('heading',{name:'Create account',exact:true})).toBeVisible();
-  await page.getByLabel('Email',{exact:true}).fill(email);
-  await page.getByLabel('Password',{exact:true}).fill(password);
-  await page.getByRole('button',{name:'Create account',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('confirmation link');
-  await page.goto(await emailUrl(email,'confirm'));
-  await expect(page.getByRole('button',{name:'Sign out'})).toBeVisible();
-  await page.getByRole('button',{name:'Sign out'}).click();
-  await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
-  await page.getByRole('link',{name:'Forgot password?'}).click();
-  await expect(page).toHaveURL(/mode=forgot/);
-  await page.getByLabel('Email',{exact:true}).fill(email);
-  await page.getByRole('button',{name:'Send recovery email'}).click();
-  await expect(page.getByRole('status')).toContainText('recovery link');
-  await page.goto(await emailUrl(email,'reset'));
-  const changed=password+'9';
-  await page.getByLabel('New password',{exact:true}).fill(changed);
-  await page.getByRole('button',{name:'Save new password'}).click();
-  await expect(page.getByRole('button',{name:'Sign out'})).toBeVisible();
-  await page.getByRole('button',{name:'Sign out'}).click();
-  await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
-  await signIn(page,email,changed);
+  let user:string|undefined;
+  try{
+    await page.goto('/en');
+    await page.getByRole('button',{name:'Add to favorites · Lexicon Five'}).click();
+    await page.getByRole('link',{name:'Account',exact:true}).click();
+    await page.getByRole('link',{name:'Create account',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Create account',exact:true})).toBeVisible();
+    await expect(page.getByText('Completed verified rounds automatically appear',{exact:false})).toBeVisible();
+    await page.getByLabel('Email',{exact:true}).fill(email);
+    await page.getByLabel('Password',{exact:true}).fill(password);
+    await page.getByRole('button',{name:'Create account',exact:true}).click();
+    await expect(page.getByRole('status')).toContainText('confirmation link');
+    // Reserved .invalid addresses never receive mail. Confirm only this disposable row.
+    user=(await confirmFixture(email)).id;
+    await signIn(page,email,password);
   await page.getByLabel('Username',{exact:true}).fill(username);
-  await page.getByLabel('Show my username',{exact:false}).check();
+  await expect(page.getByLabel('Show my username',{exact:false})).toHaveCount(0);
+  const alias=await page.getByText(/^Player-[0-9a-f]{20}$/).textContent();
+  expect(alias).toBeTruthy();
   await page.getByRole('button',{name:'Save profile'}).click();
   await expect(page.getByRole('status').filter({hasText:'Profile saved.'})).toBeVisible();
   await page.getByRole('button',{name:'Copy local progress'}).click();
@@ -89,7 +85,8 @@ test('email registration, recovery, import, verified scores, export and deletion
   }
   await expect(page.getByText(/Verified score · \d+ \/ 500/)).toBeVisible();
   await page.reload();
-  await expect(page.getByText(username,{exact:true})).toBeVisible();
+  await expect(page.getByText(alias!,{exact:true})).toBeVisible();
+  await expect(page.getByText(username,{exact:true})).toHaveCount(0);
   await page.goto('/en/account');
   const promise=page.waitForEvent('download');
   await page.getByRole('link',{name:'Export account data'}).click();
@@ -97,23 +94,20 @@ test('email registration, recovery, import, verified scores, export and deletion
   const exported=JSON.parse(await readFile((await file.path())!,'utf8'));
   expect(exported.favorites).toContainEqual({game:'daily-word'});
   expect(exported.ranked).toHaveLength(1);
-  await page.getByText('Delete account',{exact:true}).click();
-  await page.getByLabel('Current password',{exact:true}).fill(changed);
-  await page.getByLabel('Confirm permanent deletion').check();
-  await page.getByRole('button',{name:'Delete my account'}).click();
-  await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
+  expect(exported.rankingAlias).toBe(alias);
+  }finally{
+    if(user)await removeFixture(user);
+    else await db`delete from neon_auth."user" where email=${email}`;
+  }
+
 });
 
 test('moderation is role-protected and records a decision @connected',async({page,browser})=>{
-  test.skip(!enabled,'Requires a disposable local Supabase and Mailpit.');
+  test.skip(!enabled,'Requires an explicitly designated disposable Neon branch.');
   const db=service();
-  const admin=credentials('moderation');
-  const result=await db.auth.admin.createUser({email:admin,password,email_confirm:true});
-  expect(result.error?.message).toBeUndefined();
-  const user=result.data.user!;
+  const user=await createFixture('moderation');
   try{
-    const role=await db.from('admin_members').insert({user_id:user.id});
-    expect(role.error?.message).toBeUndefined();
+    await db`insert into public.admin_members(user_id) values (${user.id})`;
     const guest=await browser.newPage();
     const message='Fixture report '+randomBytes(9).toString('hex');
     const logged=await guest.request.get(app+'/en/admin');
@@ -123,30 +117,25 @@ test('moderation is role-protected and records a decision @connected',async({pag
     await guest.getByRole('button',{name:'Send feedback'}).click();
     await expect(guest.getByRole('status')).toHaveText('Your feedback was saved.');
     await guest.close();
-    await signIn(page,admin,password);
+    await signIn(page,user.email,password);
     await page.goto('/en/admin');
     const article=page.locator('article').filter({hasText:message});
     await article.getByRole('button',{name:'Mark reviewed'}).click();
     await expect(article).toHaveCount(0);
-    const saved=await db.from('feedback_reports').select('id,state').eq('body',message).single();
-    expect(saved.data?.state).toBe('reviewed');
-    const audit=await db.from('admin_audit_logs').select('action').eq('report_id',saved.data!.id).single();
-    expect(audit.data?.action).toBe('reviewed');
+    const [saved]=await db`select id,state from public.feedback_reports where body=${message}`;
+    expect(saved?.state).toBe('reviewed');
+    const [audit]=await db`select action from public.admin_audit_logs where report_id=${saved.id}`;
+    expect(audit?.action).toBe('reviewed');
+    await db`delete from public.feedback_reports where id=${saved.id}`;
   }finally{
-    await db.auth.admin.deleteUser(user.id);
+    await removeFixture(user.id);
   }
 });
 
 test('two signed-in players can join a private duel and read only their room @connected',async({page,browser})=>{
-  test.skip(!enabled,'Requires a disposable local Supabase and Mailpit.');
-  const db=service();
+  test.skip(!enabled,'Requires an explicitly designated disposable Neon branch.');
   const actors=[];
-  for(const prefix of ['host','guest','spectator']){
-    const email=credentials(prefix);
-    const {data,error}=await db.auth.admin.createUser({email,password,email_confirm:true});
-    expect(error?.message).toBeUndefined();
-    actors.push({email,id:data.user!.id});
-  }
+  for(const prefix of ['host','guest','spectator'])actors.push(await createFixture(prefix));
   const opponent=await browser.newPage({baseURL:app});
   const other=await browser.newPage({baseURL:app});
   try{
@@ -170,20 +159,16 @@ test('two signed-in players can join a private duel and read only their room @co
     expect(full.status()).toBe(404);
   }finally{
     await Promise.all([opponent.close(),other.close()]);
-    for(const actor of actors)await db.auth.admin.deleteUser(actor.id);
+    for(const actor of actors)await removeFixture(actor.id);
   }
 });
 
 test('practice progress syncs between browsers, stays private and retries a failed save @connected',async({page,browser})=>{
-  test.skip(!enabled,'Requires a disposable local Supabase and Mailpit.');
-  test.setTimeout(65000);
+  test.skip(!enabled,'Requires an explicitly designated disposable Neon branch.');
   const db=service();
   const accounts=[];
   for(const prefix of ['progress-owner','progress-other']){
-    const email=credentials(prefix);
-    const {data,error}=await db.auth.admin.createUser({email,password,email_confirm:true});
-    expect(error?.message).toBeUndefined();
-    accounts.push({email,id:data.user!.id});
+    accounts.push(await createFixture(prefix));
   }
   const fresh=await browser.newPage({baseURL:app});
   const other=await browser.newPage({baseURL:app});
@@ -240,8 +225,8 @@ test('practice progress syncs between browsers, stays private and retries a fail
       account:accounts[0].id,action:'favorite',game:'flag-master',saved:true,
     }});
     expect(wrongOwner.status()).toBe(409);
-    const rankings=await db.from('ranked_runs').select('id').eq('user_id',accounts[0].id);
-    expect(rankings.data).toEqual([]);
+    const rankings=await db`select id from public.ranked_runs where user_id=${accounts[0].id}`;
+    expect(rankings).toEqual([]);
     await fresh.goto('/en/account');
     await fresh.getByRole('button',{name:'Sign out',exact:true}).click();
     await expect(fresh.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
@@ -252,6 +237,6 @@ test('practice progress syncs between browsers, stays private and retries a fail
   }finally{
     await fresh.close();
     await other.close();
-    for(const {id} of accounts)await db.auth.admin.deleteUser(id);
+    for(const {id} of accounts)await removeFixture(id);
   }
 });

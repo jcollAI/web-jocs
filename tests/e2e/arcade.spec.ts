@@ -139,7 +139,7 @@ test('daily game is deterministic and saves score, streak and share text on this
   }
   await expect(page.locator('.result-number')).toHaveText('500');
   await page.getByRole('button',{name:'Share result'}).click();
-  await expect(page.getByRole('status')).toHaveText('Result copied.');
+  await expect(page.locator('.game-stage').getByRole('status')).toHaveText('Result copied.');
   expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('Flag Sprint · 2026-11-29 · 500 pts');
   await page.getByRole('link',{name:'See your stats'}).click();
   await expect(page.getByText('500 pts').first()).toBeVisible();

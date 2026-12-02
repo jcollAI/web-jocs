@@ -9,6 +9,7 @@ import { CalendarDays, Clipboard, Download, Pause, Play, RotateCcw, Send, Trophy
 import { challenges, gameCover, gamePath, type Engine, type Game } from '@/lib/catalog';
 import { pagePath, say, type Locale } from '@/lib/i18n';
 import { dayNumber, utcDate } from '@/lib/games/random';
+import { finishGameActivity,startGameActivity } from '@/lib/games/activity-client';
 import { addResult, useArcade, visitGame, type Difficulty } from '@/lib/storage';
 import type { RunProps } from './types';
 
@@ -38,7 +39,7 @@ const engines: Record<Engine, React.ComponentType<RunProps>> = {
   jump: dynamic(()=>import('./arcade').then((m)=>m.JumpGame)),
 };
 
-type Session = { id: string; seed: number; day?: string; endless:boolean; difficulty: Difficulty; started: number };
+type Session = { id: string; seed: number; day?: string; endless:boolean; difficulty: Difficulty; started: number; activityToken:Promise<string|null> };
 type Outcome = { score: number; summary?: string; best: boolean };
 export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   const t = (en: string, es: string) => say(locale,en,es);
@@ -53,6 +54,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   const [shareMessage,setShareMessage]=useState('');
   const [shareText,setShareText]=useState('');
   const startedSession=useRef<Session | undefined>(undefined);
+  const activityQueue=useRef<Promise<unknown>>(Promise.resolve());
   const pauseButton=useRef<HTMLButtonElement>(null);
   const pauseStart=useRef(0);
   const pauseTime=useRef(0);
@@ -66,10 +68,12 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   function start(){
     const day=daily?utcDate():undefined;
     const seed=day ? dayNumber(day) : crypto.getRandomValues(new Uint32Array(1))[0];
+    const activityToken=activityQueue.current.then(()=>startGameActivity(game.id));
+    activityQueue.current=activityToken;
     const next={
       id: globalThis.crypto.randomUUID?.() ?? seed+'-'+Date.now(),
       seed, day, endless, difficulty:daily ? 'standard' as const : difficulty,
-      started:performance.now(),
+      started:performance.now(),activityToken,
     };
     startedSession.current=next;
     pauseTime.current=0;
@@ -81,6 +85,9 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
     const current=startedSession.current;
     if(!current)return;
     startedSession.current=undefined;
+    activityQueue.current=current.activityToken.then(async token=>{
+      if(token)await finishGameActivity(game.id,token);
+    });
     const score=Math.max(0,Math.round(raw));
     addResult({id:current.id,game:game.id,score,minutesMs:Math.round(Math.max(0,performance.now()-current.started-pauseTime.current)),
       time:Date.now(),day:current.day,difficulty:current.difficulty});
@@ -116,6 +123,8 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
       {daily&&<span className="hero-label"><CalendarDays size={15}/> {t('Daily challenge','Reto diario')}</span>}
       <h2>{daily?t('Play today’s challenge','Juega el reto de hoy'):endless?t('Endless mode','Modo infinito'):t('Ready to play?','¿Todo listo?')}</h2>
       <p>{game.rules[locale]}</p>
+      {state.signedIn&&<p>{t('Completed sessions count toward public participation under your alias.',
+        'Tus partidas completadas cuentan en la clasificación de participación con tu alias.')}</p>}
       <div className="row game-start-actions">
         {!daily&&game.engine!=='crossword'&&<label className="field">{t('Difficulty','Dificultad')}<select value={difficulty} onChange={(event)=>setDifficulty(event.target.value as Difficulty)}>
           <option value="easy">{t('Easy','Fácil')}</option><option value="standard">{t('Standard','Normal')}</option><option value="hard">{t('Hard','Difícil')}</option>

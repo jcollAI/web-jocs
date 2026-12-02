@@ -1,0 +1,28 @@
+name: Verify isolated Neon preview
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  connected:
+    environment: neon-preview-test
+    runs-on: ubuntu-latest
+    env:
+      AUTH_REDIRECT_ORIGIN: http://localhost:3000
+      DATABASE_URL: ${{ secrets.KIVORRA_TEST_NEON_DATABASE_URL }}
+      NEON_AUTH_BASE_URL: ${{ secrets.KIVORRA_TEST_NEON_AUTH_BASE_URL }}
+      NEON_AUTH_COOKIE_SECRET: ${{ secrets.KIVORRA_TEST_NEON_AUTH_COOKIE_SECRET }}
+      COMPETITION_SECRET: ${{ secrets.KIVORRA_TEST_COMPETITION_SECRET }}
+      KIVORRA_CONNECTED_E2E: 'true'
+      KIVORRA_NEON_TEST_FIXTURES: I-OWN-A-DISPOSABLE-NEON-BRANCH
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- --grep @connected

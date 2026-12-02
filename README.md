@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Obre `http://localhost:3000/en` en el mateix entorn on s'executa el servidor. Per provar comptes, classificacions i moderació, configura una instància Supabase dedicada seguint [DEPLOYMENT.md](DEPLOYMENT.md). `.env.example` enumera les variables.
+Obre `http://localhost:3000/en` en el mateix entorn on s'executa el servidor. Per provar comptes, classificacions i moderació, configura un projecte Neon dedicat amb Auth seguint [DEPLOYMENT.md](DEPLOYMENT.md). `.env.example` enumera les variables.
 
 ## Verificació
 

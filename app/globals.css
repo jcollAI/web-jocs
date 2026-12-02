@@ -390,3 +390,27 @@ svg { flex-shrink: 0; }
   .daily-card { min-height: 66px; padding-inline: 11px; }
   .daily-arrow { display: block; }
 }
+
+.game-leaderboard h2 { display: flex; align-items: center; gap: .5rem; }
+.game-leaderboard h2 svg { color: var(--violet); }
+.game-leaderboard .exercise { margin-top: 1.1rem; }
+.game-leaderboard .exercise .btn { justify-self: start; }
+.game-ranking-list { display: grid; gap: 7px; padding: 0 !important; list-style: none !important; }
+.game-ranking-list li { display: grid; grid-template-columns: 2rem minmax(0,1fr); align-items: start; gap: .65rem; margin: 0; padding: .65rem; border: 1px solid var(--border); border-radius: 9px; background: var(--raised); }
+.game-ranking-position { display: grid; place-items: center; min-height: 2rem; border-radius: 7px; background: var(--panel); color: var(--violet); font-weight: 750; }
+.game-ranking-name { color: var(--text); overflow-wrap: anywhere; }
+.game-ranking-list dl { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .5rem; margin-top: .32rem; }
+.game-ranking-list dt { font-size: .73rem; line-height: 1.3; }
+.game-ranking-list dd { color: var(--text); font-weight: 660; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .game-ranking-list dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .game-leaderboard .exercise .option { min-height: 44px; }
+}
+@media (max-width: 350px) {
+  .topbar { grid-template-columns: auto minmax(0,1fr) auto; gap: 6px; padding-inline: 8px; }
+  .mobile-brand .brand { font-size: 17px; gap: 4px; }
+  .mobile-brand img { width: 21px; height: 21px; }
+}
+.game-ranking-pagination { margin: 10px 0 15px; }
+.game-ranking-pagination .btn { min-height: 44px; }
+.game-ranking-pagination span { color: var(--muted); font-size: .82rem; }

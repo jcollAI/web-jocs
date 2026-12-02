@@ -9,7 +9,7 @@ Proves executades el 29 de novembre de 2026 sobre Linux amb Node 24, Chromium i 
 | Proves de lògica i integració PostgreSQL | 15 passades. Inclouen una mostra de 120 sudokus amb solució única, validació del catàleg, rotació UTC, paraules, mecàniques d'arcade, RLS i canònics recíprocs. |
 | Playwright en Chromium | 39 passades en la comprovació completa. Inclou els 30 jocs, un repte diari complet, el mode infinit de futbol, favorits, llengua, preferències, compartició i Snake offline. |
 | Navegació mòbil i accessibilitat | Viewport i controls tàctils emulats a Playwright i revisió visual ràpida en mode fosc. Axe sense incidències als criteris comprovats a la portada d'escriptori. |
-| Comptes i moderació | Proves amb Supabase Auth real, PostgreSQL i PostgREST a Docker. Mailpit captura correu de confirmació i recuperació. Playwright valida accés, importació, puntuació classificada, exportació, eliminació i moderació auditada. |
+| Comptes i moderació | Playwright contra un projecte Neon descartable amb Managed Better Auth. Els comptes de prova tenen domini reservat i només es confirmen via SQL en aquella branca. La recepció real dels correus es prova per separat. |
 | Duels | Dos participants autenticats, actualització de sala i rebuig d'accés o entrada d'un tercer. |
 | Dependències | L'auditoria npm va retornar zero vulnerabilitats conegudes, tant per al conjunt complet com per a producció. |
 | Exportació privada | El build estàtic s'ha provat a part amb Playwright. La previsualització a Codex Sites ha confirmat un desplegament privat i retorna HTTP 401 sense sessió. |
@@ -23,7 +23,7 @@ Lighthouse 13.6.0 en mode mòbil sobre la portada local amb el build final va do
 
 ## Repetir les comprovacions
 
-El flux `Verify` executa les proves de joc amb el build de convidat. Després inicia Supabase CLI amb PostgreSQL, Auth, PostgREST i Mailpit al mateix runner, aplica les migracions i executa les proves `@connected` amb un segon build. El procés utilitza les credencials de la instància de proves i l'elimina en acabar. [GitHub Actions](https://github.com/jcollAI/web-jocs/actions/workflows/verify.yml)
+El flux `Verify` comprova codi, unitats, compilació i jocs en mode convidat. El flux manual `Verify isolated Neon preview` requereix secrets d’una branca aïllada i executa `@connected`. [GitHub Actions](https://github.com/jcollAI/web-jocs/actions)
 
 ```sh
 npm ci
@@ -36,7 +36,7 @@ npm run test:e2e
 npm audit --omit=dev
 ```
 
-Amb la base de proves configurada en una altra sessió, defineix `KIVORRA_CONNECTED_E2E=true`, `KIVORRA_MAILPIT_URL` i les variables Supabase. Les proves connectades creen comptes de prova en aquella instància. El correu queda a la safata de proves. Consulta [DEPLOYMENT.md](DEPLOYMENT.md) abans de connectar cap credencial.
+Amb la base de proves configurada, defineix `KIVORRA_CONNECTED_E2E=true` i `KIVORRA_NEON_TEST_FIXTURES=I-OWN-A-DISPOSABLE-NEON-BRANCH`. **No utilitzis producció**: el test crea, confirma i elimina els comptes sintètics. Consulta [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Pendents de prova
 
@@ -57,3 +57,15 @@ Els recorreguts Playwright de convidat comproven la llista de reptes en una colu
 ## Rotació de preguntes en pràctica
 
 Les proves unitàries comparen dues rondes consecutives en tots els qüestionaris de selecció múltiple i a cada dificultat. També comproven que, quan s’esgoten les preguntes elegibles, es recuperen primer les menys recents, i que l’historial de pràctica no modifica el repte diari UTC. Playwright completa dues rondes de Deep Earth en difícil amb una recàrrega entremig i comprova que no comparteixen preguntes.
+
+## Classificació per joc amb Neon
+
+`tests/unit/game-rankings.test.ts` executa la migració de classificacions en PostgreSQL (PGlite): valida l'intent de cinc preguntes al servidor, l'aïllament per compte i joc, la no-publicació de perfils privats, l'exclusió d'intents incomplets, els totals verificats i la paginació de 50 persones per pàgina. `tests/e2e/game-leaderboard.spec.ts` comprova amb respostes d'API controlades la ruta de capitals, el missatge honest d'un joc sense marcador i una ronda sencera al mòbil a 320 px.
+
+La classificació inclou els modes verificats de capitals i trajectòries de futbol i els qüestionaris sense imatges identificables. Els modes locals, d'arcade i els concursos visuals segueixen sent de pràctica; les seves marques **no** es publiquen. Els totals sumen intents verificats finalitzats; el temps és temps transcorregut que mesura el servidor, no temps actiu davant la pantalla.
+
+## Classificacions automàtiques
+
+Les 36 pàgines de joc tenen una classificació de participació que publica un àlies generat, nombre de partides registrades i temps de sessió (inclou les pauses). El servidor emet i consumeix un identificador de sessió per usuari i joc. Aquesta taula no verifica la jugada ni accepta puntuacions del navegador. La classificació competitiva separada comprova la resposta al servidor en 17 jocs, incloent-hi les respostes escrites de Player Signal i Scene Sleuth i l'ordre de Time Stack.
+
+Les proves cobreixen la separació per joc i compte, la no-repetició de resultats, la caducitat, l'eliminació associada al compte i el recorregut d'una partida al navegador. No es publiquen correus, noms de perfil, ni la llista de partides individuals.

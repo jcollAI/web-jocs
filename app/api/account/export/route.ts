@@ -1,20 +1,31 @@
-import { currentUser,privilegedClient } from '@/lib/server/supabase';
+import { currentUser } from '@/lib/server/auth';
+import { db,playerQueries } from '@/lib/server/db';
 
 export async function GET() {
   const identity=await currentUser();
-  if(!identity)return new Response(null,{status:401});
-  const uid=identity.user.id;
-  const service=privilegedClient();
-  const [profile,favorites,results,visits,ranked,feedback]=await Promise.all([
-    identity.client.from('profiles').select('username,avatar,ranking_visible,created_at').eq('id',uid).maybeSingle(),
-    identity.client.from('player_favorites').select('game').eq('user_id',uid),
-    identity.client.from('practice_results').select('result_id,game,score,duration_ms,played_at,daily_date,difficulty').eq('user_id',uid).limit(1000),
-    identity.client.from('player_game_visits').select('game,visited_at').eq('user_id',uid).order('visited_at',{ascending:false}),
-    service?.from('ranked_runs').select('challenge,utc_day,score,duration_ms,completed_at').eq('user_id',uid).limit(1000),
-    service?.from('feedback_reports').select('game,body,state,created_at').eq('owner',uid).limit(1000),
-  ]);
-  if([profile,favorites,results,visits,ranked,feedback].some((entry)=>entry?.error))return new Response(null,{status:503});
-  return Response.json({email:identity.user.email,joined:identity.user.created_at, profile:profile.data,
-    favorites:favorites.data, results:results.data, visits:visits.data, ranked:ranked?.data??[], feedback:feedback?.data??[]},
-    {headers:{'Cache-Control':'private, no-store','Content-Disposition':'attachment; filename="kivorra-account.json"'}});
+  if(!identity)return new Response(null,{status:401,headers:{'Cache-Control':'private, no-store'}});
+  const sql=db();
+  if(!sql)return new Response(null,{status:503,headers:{'Cache-Control':'private, no-store'}});
+  const uid=identity.id;
+  try{
+    const [[profile,favorites,results,visits],ranked,feedback,[tables],[ranking]]=await Promise.all([
+      playerQueries(uid,(player)=>[
+        player`select username,avatar,created_at from public.profiles where id=${uid}`,
+        player`select game from public.player_favorites where user_id=${uid}`,
+        player`select result_id,game,score,duration_ms,played_at,daily_date,difficulty from public.practice_results
+          where user_id=${uid} order by played_at desc limit 1000`,
+        player`select game,visited_at from public.player_game_visits where user_id=${uid} order by visited_at desc`,
+      ]),
+      sql`select challenge,utc_day,score,duration_ms,completed_at from public.ranked_runs where user_id=${uid} order by started_at desc limit 1000`,
+      sql`select game,body,state,created_at from public.feedback_reports where owner=${uid} order by created_at desc limit 1000`,
+      sql`select to_regclass('public.quiz_ranked_runs') is not null as quiz, to_regclass('public.game_activity_totals') is not null as activity`,
+      sql`select public.player_public_alias(${uid}::uuid) as alias`,
+    ]);
+    const quizRanked=tables?.quiz?await sql`select game_id,utc_day,correct_answers,completed_at,duration_ms
+      from public.quiz_ranked_runs where user_id=${uid} order by completed_at desc nulls last limit 1000`:[];
+    const gameActivity=tables?.activity?await sql`select game_id,played_count,duration_ms from public.game_activity_totals where user_id=${uid} order by game_id`:[];
+    return Response.json({email:identity.email,joined:identity.createdAt,profile:profile[0]??null,rankingAlias:ranking?.alias,
+      favorites,results,visits,ranked,quizRanked,gameActivity,feedback},
+      {headers:{'Cache-Control':'private, no-store','Content-Disposition':'attachment; filename="kivorra-account.json"'}});
+  }catch{return new Response(null,{status:503,headers:{'Cache-Control':'private, no-store'}});}
 }
