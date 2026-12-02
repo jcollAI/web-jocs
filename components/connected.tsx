@@ -12,11 +12,11 @@ import { announceArcadeSession, forgetArcadeAccount, refreshArcadeAccount, useGu
 const initial:FormMessage={ text:'',ok:false };
 const tFor=(locale:Locale)=>(en:string,es:string)=>say(locale,en,es);
 
-export function AccountForm({ locale,mode,google }: { locale:Locale;mode:'signin'|'signup'|'forgot'|'reset';google:boolean }){
+export function AccountForm({ locale,mode,google,token }: { locale:Locale;mode:'signin'|'signup'|'forgot'|'verify'|'reset';google:boolean;token?:string }){
   const t=tFor(locale);
   const [message,action,pending]=useActionState(accountAction.bind(null,locale),initial);
   const label=mode==='signin'?t('Sign in','Iniciar sesión'):mode==='signup'?t('Create account','Crear cuenta'):
-    mode==='forgot'?t('Send recovery email','Enviar correo de recuperación'):t('Save new password','Guardar nueva contraseña');
+    mode==='forgot'?t('Send recovery email','Enviar correo de recuperación'):mode==='verify'?t('Resend confirmation link','Reenviar enlace de confirmación'):t('Save new password','Guardar nueva contraseña');
   const path=pagePath(locale,'account');
   useEffect(()=>{
     if(mode!=='reset')forgetArcadeAccount();
@@ -27,7 +27,8 @@ export function AccountForm({ locale,mode,google }: { locale:Locale;mode:'signin
     <form className="form-stack" action={action}>
       <input type="hidden" name="action" value={mode}/>
       {mode!=='reset'&&<label className="field">{t('Email','Correo electrónico')}<input type="email" name="email" maxLength={254} required autoComplete="email"/></label>}
-      {mode!=='forgot'&&<label className="field">{mode==='reset'?t('New password','Nueva contraseña'):t('Password','Contraseña')}<input type="password" name="password" required minLength={10} maxLength={128}
+      {mode==='reset'&&<input type="hidden" name="token" value={token??''}/>}
+      {mode!=='forgot'&&mode!=='verify'&&<label className="field">{mode==='reset'?t('New password','Nueva contraseña'):t('Password','Contraseña')}<input type="password" name="password" required minLength={10} maxLength={128}
         autoComplete={mode==='signin'?'current-password':'new-password'}/></label>}
       <button className="btn primary" type="submit" disabled={pending}>{label}</button>
     </form>
@@ -39,6 +40,7 @@ export function AccountForm({ locale,mode,google }: { locale:Locale;mode:'signin
       {mode!=='signin'&&<Link href={path}>{t('Sign in','Iniciar sesión')}</Link>}
       {mode!=='signup'&&<Link href={path+'?mode=signup'}>{t('Create account','Crear cuenta')}</Link>}
       {mode!=='forgot'&&<Link href={path+'?mode=forgot'}>{t('Forgot password?','¿Olvidaste tu contraseña?')}</Link>}
+      {mode!=='verify'&&<Link href={path+'?mode=verify'}>{t('Resend confirmation link','Reenviar enlace de confirmación')}</Link>}
     </div>}
   </div>;
 }

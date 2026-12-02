@@ -6,7 +6,8 @@ import { categoryIds, categories, categoryPath, gameById, gamePath, games } from
 import { pagePath, isLocale, say, sectionFromPath, type Locale, type Section } from '@/lib/i18n';
 import { normalize, utcDate } from '@/lib/games/random';
 import { seo } from '@/lib/seo';
-import { authConfigured, currentUser, privilegedClient, privilegedConfigured } from '@/lib/server/supabase';
+import { authConfigured,currentUser } from '@/lib/server/auth';
+import { db,playerQueries,privilegedConfigured } from '@/lib/server/db';
 import { signOut } from '@/lib/server/account-actions';
 import { moderateReport } from '@/lib/server/moderation';
 import { periodStart, rankedChallenges, rankPeriods, type RankPeriod, type RankedChallenge } from '@/lib/server/ranked';
@@ -84,13 +85,14 @@ export default async function SectionPage({params,searchParams}:Props){
     const challenge:RankedChallenge=selected==='football'?'football':'world';
     const requested=str(query.period);
     const period=rankPeriods.find((item)=>item===requested)??'daily';
-    const db=privilegedClient();
-    const listed=await db?.rpc('get_ranked_leaderboard',{p_challenge:challenge,p_from:periodStart(period,utcDate())});
+    const sql=privilegedConfigured()?db():null;
+    const listed=sql?await sql`select * from public.get_ranked_leaderboard(${challenge},${periodStart(period,utcDate())})`
+      .then((data)=>({data,error:false}),()=>({data:[],error:true})):undefined;
     const scores=(listed?.data??[]) as {username:string;avatar:string;score:number;duration_ms:number;played_on:string}[];
     const path=pagePath(locale,'rankings');
     const periodNames:Record<RankPeriod,string>={daily:t('Today','Hoy'),weekly:t('This week','Esta semana'),monthly:t('This month','Este mes'),all:t('All time','Histórico')};
     return <>{intro(t('Verified football and geography scores.','Puntuaciones verificadas de fútbol y geografía.'))}
-      {db&&<><div className="row">{rankedChallenges.map((item)=><Link className={'btn '+(item===challenge?'primary':'secondary')} key={item}
+      {sql&&<><div className="row">{rankedChallenges.map((item)=><Link className={'btn '+(item===challenge?'primary':'secondary')} key={item}
         aria-current={item===challenge?'page':undefined} href={path+'?challenge='+item+'&period='+period}>{item==='football'?t('Football','Fútbol'):t('World capitals','Capitales del mundo')}</Link>)}</div>
         <section className="prose-panel"><h2><Trophy size={21} style={{display:'inline'}}/> {t('Leaderboard','Clasificación')}</h2>
           <div className="row">{rankPeriods.map((item)=><Link key={item} aria-current={item===period?'page':undefined}
@@ -99,30 +101,36 @@ export default async function SectionPage({params,searchParams}:Props){
             scores.length?<ol className="leaderboard-list">{scores.map((score,i)=><li key={score.username}><span>{i+1}</span><span>{score.username}</span><strong>{score.score} pts</strong></li>)}</ol>:
             <p style={{marginTop:12}}>{t('No published scores for this period yet.','Aún no hay puntuaciones públicas en este periodo.')}</p>}
         </section></>}
-      <RankedSession key={challenge} locale={locale} challenge={challenge} available={Boolean(db)}/>
-      {db&&<div className="prose-panel"><Link href={pagePath(locale,'duels')} className="text-link">{t('Challenge a friend','Reta a un amigo')}<ArrowRight size={16}/></Link></div>}</>;
+      <RankedSession key={challenge} locale={locale} challenge={challenge} available={Boolean(sql)}/>
+      {sql&&<div className="prose-panel"><Link href={pagePath(locale,'duels')} className="text-link">{t('Challenge a friend','Reta a un amigo')}<ArrowRight size={16}/></Link></div>}</>;
   }
   if(key==='account'){
     if(!authConfigured())return <>{intro()}<div className="prose-panel"><LockKeyhole size={23}/><p>{t('Account sign-in is unavailable in this guest preview. Favorites and practice records are saved locally.','El acceso a cuentas no está disponible en esta vista previa. Los favoritos y récords se guardan en este dispositivo.')}</p>
       <Link className="btn primary" href={pagePath(locale,'games')}>{t('Play as guest','Jugar como invitado')}</Link></div></>;
     const identity=await currentUser();
     const mode=str(query.mode);
+    const resetToken=str(query.token);
     if(!identity||mode==='reset'){
-      const shown=mode==='signup'||mode==='forgot'||mode==='reset'&&identity?mode:'signin';
+      const shown=mode==='signup'||mode==='forgot'||mode==='verify'||mode==='reset'&&resetToken?mode:'signin';
       return <>{intro(t('An account is optional for practice games.','La cuenta es opcional para los juegos de práctica.'))}
-        {mode==='invalid-link'&&<p role="status" className="error-text">{t('This email link could not be verified. Open it on the device that requested it or request a fresh link.','No se pudo verificar el enlace. Ábrelo en el dispositivo donde lo solicitaste o pide otro.')}</p>}
-        <AccountForm key={shown} locale={locale} mode={shown} google={process.env.GOOGLE_OAUTH_ENABLED==='true'}/></>;
+        {(mode==='invalid-link'||(mode==='reset'&&!resetToken))&&<p role="status" className="error-text">{t('This email link could not be verified. Request a fresh link.','No se pudo verificar el enlace. Solicita uno nuevo.')}</p>}
+        {mode==='reset-success'&&<p role="status">{t('Password updated. Sign in with your new password.','Contraseña actualizada. Inicia sesión con la nueva contraseña.')}</p>}
+        <AccountForm key={shown} locale={locale} mode={shown} token={resetToken} google={process.env.GOOGLE_OAUTH_ENABLED==='true'}/></>;
     }
-    const {data:profile}=await identity.client.from('profiles').select('username,avatar,ranking_visible').eq('id',identity.user.id).maybeSingle();
-    return <>{intro(identity.user.email)}
+    const profileRows=await playerQueries(identity.id,(sql)=>[sql`select username,avatar,ranking_visible from public.profiles where id=${identity.id}`])
+      .then((rows)=>rows[0],()=>[]);
+    const profile=profileRows[0] as {username:string;avatar:string;ranking_visible:boolean}|undefined;
+    return <>{intro(identity.email)}
       <form action={signOut.bind(null,locale)}><button className="btn secondary" type="submit">{t('Sign out','Cerrar sesión')}</button></form>
-      <ProfileForm locale={locale} profile={profile??undefined}/><AccountData locale={locale} deletion={privilegedConfigured()}/></>;
+      <ProfileForm locale={locale} profile={profile??undefined}/><AccountData locale={locale} deletion={process.env.NEON_AUTH_SELF_DELETE_ENABLED==='true'}/></>;
   }
   if(key==='admin'){
     const identity=await currentUser();
-    const membership=identity?await identity.client.from('admin_members').select('user_id').eq('user_id',identity.user.id).maybeSingle():null;
-    if(!identity||!membership?.data)notFound();
-    const reports=await identity.client.from('feedback_reports').select('id,game,body,created_at,state').eq('state','open').order('created_at',{ascending:false}).limit(50);
+    if(!identity)notFound();
+    const [membership]=await playerQueries(identity.id,(sql)=>[sql`select user_id from public.admin_members where user_id=${identity.id}`]);
+    if(!membership.length)notFound();
+    const reports=await playerQueries(identity.id,(sql)=>[sql`select id,game,body,state,created_at::text from public.feedback_reports
+      where state='open' order by created_at desc limit 50`]).then((rows)=>({data:rows[0],error:false}),()=>({data:[],error:true}));
     return <>{intro(t('Review player reports. Actions are logged.','Revisa informes de jugadores. Las acciones quedan registradas.'))}
       {reports.error?<p role="status">{t('Reports are unavailable.','Los informes no están disponibles.')}</p>:reports.data?.length?
         reports.data.map((report)=><article className="prose-panel" key={report.id}><span className="counter">{report.game??t('General','General')} · {calendar(locale,report.created_at)}</span>
@@ -153,8 +161,8 @@ export default async function SectionPage({params,searchParams}:Props){
   const copy:Partial<Record<Section,[string,string]>>={
     about:[brand.name+' is a browser arcade with original short games and daily challenges. It covers football, geography, words, trivia, logic and arcade skills. The featured games are selected by the project team.',
       brand.name+' es un arcade de navegador con juegos cortos originales y retos diarios. Incluye fútbol, geografía, palabras, cultura general, lógica y habilidad. El equipo del proyecto selecciona los juegos destacados.'],
-    privacy:['Guest favorites, color preference and practice records are stored in your browser. If accounts are enabled, Supabase processes email and session data and stores signed-in favorites, game activity and practice records. Optional public rankings show a username, avatar and verified score. This preview uses no advertising or analytics tags.',
-      'Los favoritos, el tema y los récords de invitado se guardan en tu navegador. Si las cuentas están habilitadas, Supabase trata el correo, los datos de sesión y guarda los favoritos, la actividad y los récords de práctica con sesión iniciada. Las clasificaciones públicas opcionales muestran nombre, avatar y puntuación verificada. Esta vista previa no usa etiquetas publicitarias ni analíticas.'],
+    privacy:['Guest favorites, color preference and practice records are stored in your browser. If accounts are enabled, Managed Neon Auth processes email and session data and stores signed-in favorites, game activity and practice records. Optional public rankings show a username, avatar and verified score. This preview uses no advertising or analytics tags.',
+      'Los favoritos, el tema y los récords de invitado se guardan en tu navegador. Si las cuentas están habilitadas, Neon Auth gestiona el correo, los datos de sesión y guarda los favoritos, la actividad y los récords de práctica con sesión iniciada. Las clasificaciones públicas opcionales muestran nombre, avatar y puntuación verificada. Esta vista previa no usa etiquetas publicitarias ni analíticas.'],
     cookies:['The preview uses browser storage for game progress and preferences. Signed-in accounts use essential session cookies. You can change local privacy preferences in Settings.',
       'La vista previa usa almacenamiento del navegador para las partidas y preferencias. Las cuentas usan cookies de sesión esenciales. Puedes cambiar tus preferencias de privacidad en Ajustes.'],
     terms:['This preview is for testing free browser games. Use a nickname without personal information on public rankings. The content and scores can change as the platform is tested.',

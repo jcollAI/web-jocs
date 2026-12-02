@@ -4,76 +4,83 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { isLocale, pagePath, say, type Locale } from '@/lib/i18n';
-import { guestProgressInput,practiceRow } from './progress';
-import { clearRecovery,validRecovery } from './recovery';
-import { appOrigin, currentUser, privilegedClient, userClient } from './supabase';
+import { guestProgressInput, practiceRow } from './progress';
+import { appOrigin, currentUser, neonAuth } from './auth';
+import { playerQueries } from './db';
 
 export type FormMessage = { text: string; ok: boolean };
 const email=z.email().max(254);
 const password=z.string().min(10).max(128);
-const forms=z.enum(['signin','signup','forgot','reset','google','profile','sync','delete']);
+const forms=z.enum(['signin','signup','forgot','verify','reset','google','profile','sync','delete']);
 
 export async function accountAction(locale:Locale, _old:FormMessage, form:FormData):Promise<FormMessage> {
   if(!isLocale(locale))return {text:'Invalid request.',ok:false};
   const t=(en:string,es:string)=>say(locale,en,es);
   const result=(en:string,es:string,ok=false)=>({text:t(en,es),ok});
   const generic=()=>result('The request could not be completed. Try again.','No se pudo completar la solicitud. Inténtalo otra vez.');
+  const throttled=()=>result('Wait before requesting another email.','Espera antes de solicitar otro correo.');
   const kind=forms.safeParse(form.get('action'));
-  if(!kind.success)return generic();
-  const client=await userClient();
-  if(!client)return generic();
-  const account = pagePath(locale,'account');
-  const callback = appOrigin()+'/auth/callback?lang='+locale;
+  const auth=neonAuth();
+  if(!kind.success||!auth)return generic();
+  const account=pagePath(locale,'account');
+  const callback=appOrigin()+account;
   const address=email.safeParse(form.get('email'));
   const pass=password.safeParse(form.get('password'));
-  if(kind.data==='signin'||kind.data==='signup'||kind.data==='forgot'){
+  if(kind.data==='signin'||kind.data==='signup'||kind.data==='forgot'||kind.data==='verify'){
     if(!address.success)return result('Enter a valid email address.','Escribe un correo electrónico válido.');
     if(kind.data==='forgot'){
-      const {error}=await client.auth.resetPasswordForEmail(address.data,{redirectTo:callback+'&mode=reset'});
-      if(error&&error.status===429)return result('Wait before requesting another email.','Espera antes de solicitar otro correo.');
+      const {error}=await auth.requestPasswordReset({email:address.data,redirectTo:callback+'?mode=reset'});
+      if(error?.status===429)return throttled();
       return result('If an account matches, a recovery link will be sent.','Si existe la cuenta, recibirás un enlace de recuperación.',true);
+    }
+    if(kind.data==='verify'){
+      const {error}=await auth.sendVerificationEmail({email:address.data,callbackURL:callback});
+      if(error?.status===429)return throttled();
+      return result('If confirmation is needed, a new link will be sent.','Si hace falta confirmar la cuenta, recibirás otro enlace.',true);
     }
     if(!pass.success)return result('Use a password of 10 to 128 characters.','Usa una contraseña de 10 a 128 caracteres.');
     if(kind.data==='signup'){
-      const {error}=await client.auth.signUp({email:address.data,password:pass.data,options:{emailRedirectTo:callback}});
-      if(error&&error.status===429)return result('Wait before requesting another email.','Espera antes de solicitar otro correo.');
+      const {data,error}=await auth.signUp.email({email:address.data,password:pass.data,name:'Kivorra player',callbackURL:callback});
+      if(error?.status===429)return throttled();
       if(error)return generic();
-      return result('Check your inbox for a confirmation link.','Busca en tu correo el enlace de confirmación.',true);
+      if(!data?.user?.emailVerified){
+        return result('Check your inbox for a confirmation link. You can resend it from the sign-in page.','Busca en tu correo el enlace de confirmación. Puedes reenviarlo desde la página de acceso.',true);
+      }
+      redirect(account);
     }
-    const {error}=await client.auth.signInWithPassword({email:address.data,password:pass.data});
-    if(error)return result('Could not sign in. Check your credentials and confirm your email.','No se pudo iniciar sesión. Revisa tus credenciales y confirma tu correo.');
+    const {data,error}=await auth.signIn.email({email:address.data,password:pass.data,callbackURL:callback});
+    if(error||!data?.user?.emailVerified)return result('Could not sign in. Check your credentials and confirm your email.','No se pudo iniciar sesión. Revisa tus credenciales y confirma tu correo.');
     redirect(account);
+  }
+  if(kind.data==='reset'){
+    const token=z.string().min(16).max(2048).safeParse(form.get('token'));
+    if(!token.success)return result('Open a valid recovery email to change your password.','Abre un correo de recuperación válido para cambiar la contraseña.');
+    if(!pass.success)return result('Use a password of 10 to 128 characters.','Usa una contraseña de 10 a 128 caracteres.');
+    const {error}=await auth.resetPassword({token:token.data,newPassword:pass.data});
+    if(error)return result('The recovery link is invalid or expired. Request a fresh link.','El enlace de recuperación ha caducado o no es válido. Solicita otro.');
+    await auth.signOut();
+    redirect(account+'?mode=reset-success');
   }
   if(kind.data==='google'){
     if(process.env.GOOGLE_OAUTH_ENABLED!=='true')return generic();
-    const {data,error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:callback}});
-    if(error||!data.url)return generic();
+    const {data,error}=await auth.signIn.social({provider:'google',callbackURL:callback});
+    if(error||!data?.url)return generic();
     redirect(data.url);
   }
-  const identity=await currentUser();
-  if(!identity)return result('Sign in first.','Inicia sesión primero.');
-  if(kind.data==='reset'){
-    const {data:{session}}=await client.auth.getSession();
-    if(!session||!await validRecovery(identity.user.id,session.access_token)){
-      return result('Open a valid recovery email to change your password.','Abre un correo de recuperación válido para cambiar la contraseña.');
-    }
-    if(!pass.success)return result('Use a password of 10 to 128 characters.','Usa una contraseña de 10 a 128 caracteres.');
-    const {error}=await client.auth.updateUser({password:pass.data});
-    if(error)return generic();
-    await clearRecovery();
-    redirect(account);
-  }
+  const user=await currentUser();
+  if(!user)return result('Sign in first.','Inicia sesión primero.');
   if(kind.data==='profile'){
     const username=z.string().trim().regex(/^[A-Za-z0-9_]{3,24}$/).safeParse(form.get('username'));
     const avatar=z.enum(['bolt','planet','spark','moon']).safeParse(form.get('avatar'));
     if(!username.success||!avatar.success)return result('Use 3–24 letters, digits or underscores.','Usa entre 3 y 24 letras, números o guiones bajos.');
-    const values={username:username.data,avatar:avatar.data,ranking_visible:form.get('ranking')==='on'};
-    const existing=await client.from('profiles').select('id').eq('id',identity.user.id).maybeSingle();
-    if(existing.error)return generic();
-    const {error}=existing.data ? await client.from('profiles').update(values).eq('id',identity.user.id) :
-      await client.from('profiles').insert({id:identity.user.id,...values});
-    if(error?.code==='23505')return result('That username is taken.','Ese nombre de usuario ya está en uso.');
-    if(error)return generic();
+    try{
+      await playerQueries(user.id,(sql)=>[sql`insert into public.profiles(id,username,avatar,ranking_visible)
+        values (${user.id},${username.data},${avatar.data},${form.get('ranking')==='on'})
+        on conflict (id) do update set username=excluded.username, avatar=excluded.avatar, ranking_visible=excluded.ranking_visible`]);
+    }catch(error){
+      if((error as {code?:string}).code==='23505')return result('That username is taken.','Ese nombre de usuario ya está en uso.');
+      return generic();
+    }
     revalidatePath(account);
     return result('Profile saved.','Perfil guardado.',true);
   }
@@ -82,25 +89,26 @@ export async function accountAction(locale:Locale, _old:FormMessage, form:FormDa
     if(typeof payload!=='string'||payload.length>120000)return generic();
     let state: z.infer<typeof guestProgressInput>;
     try{state=guestProgressInput.parse(JSON.parse(payload));}catch{return generic();}
-    const uid=identity.user.id;
-    if(state.favorites.length){
-      const {error}=await client.from('player_favorites').upsert([...new Set(state.favorites)].map((game)=>({user_id:uid,game})),{ignoreDuplicates:true});
-      if(error)return generic();
-    }
-    if(state.results.length){
-      const {error}=await client.from('practice_results').upsert([...new Map(state.results.map((entry)=>[entry.id,entry])).values()].map((entry)=>practiceRow(uid,entry)),{ignoreDuplicates:true});
-      if(error)return generic();
-    }
+    try{
+      await playerQueries(user.id,(sql)=>[
+        sql`insert into public.player_favorites(user_id,game)
+          select ${user.id}::uuid, game from unnest(${[...new Set(state.favorites)]}::text[]) as favorite(game)
+          on conflict do nothing`,
+        sql`insert into public.practice_results(user_id,result_id,game,score,duration_ms,played_at,daily_date,difficulty)
+          select ${user.id}::uuid,result_id,game,score,duration_ms,played_at,daily_date,difficulty
+          from jsonb_to_recordset(${JSON.stringify(state.results.map((entry)=>practiceRow(user.id,entry)))}::jsonb)
+          as result(result_id uuid,game text,score integer,duration_ms integer,played_at timestamptz,daily_date date,difficulty text)
+          on conflict do nothing`,
+      ]);
+    }catch{return generic();}
     return result('Local progress copied to your account.','El progreso local se ha copiado a tu cuenta.',true);
   }
   if(kind.data==='delete'){
-    const privileged=privilegedClient();
-    if(!privileged||form.get('confirm')!=='on'||!pass.success||!identity.user.email)return generic();
-    const reauth=await client.auth.signInWithPassword({email:identity.user.email,password:pass.data});
-    if(reauth.error)return result('Confirm your current password to delete the account.','Confirma tu contraseña actual para eliminar la cuenta.');
-    const {error}=await privileged.auth.admin.deleteUser(identity.user.id);
-    if(error)return generic();
-    await client.auth.signOut({scope:'local'});
+    if(process.env.NEON_AUTH_SELF_DELETE_ENABLED!=='true'||form.get('confirm')!=='on'||!pass.success||!user.email)return generic();
+    const {error}=await auth.deleteUser({password:pass.data,callbackURL:callback});
+    if(error)return result('The account could not be deleted. Check your password or contact support.','No se pudo eliminar la cuenta. Revisa tu contraseña o contacta con soporte.');
+    const stillSignedIn=await currentUser();
+    if(stillSignedIn)return result('Check whether you received a link to confirm deletion.','Comprueba si has recibido un enlace para confirmar la eliminación.',true);
     redirect(account);
   }
   return generic();
@@ -108,8 +116,7 @@ export async function accountAction(locale:Locale, _old:FormMessage, form:FormDa
 
 export async function signOut(locale:Locale){
   if(!isLocale(locale))redirect('/en');
-  const client=await userClient();
-  await client?.auth.signOut({scope:'local'});
-  await clearRecovery();
+  const auth=neonAuth();
+  await auth?.signOut();
   redirect(pagePath(locale,'account'));
 }

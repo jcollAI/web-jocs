@@ -8,6 +8,7 @@ import { seo } from '@/lib/seo';
 import { brand, indexable, productionOrigin } from '@/lib/brand';
 import { CategoryList, Favorite, GameGrid } from '@/components/catalog-ui';
 import { GameHost } from '@/components/games/host';
+import { GameLeaderboard } from '@/components/game-leaderboard';
 
 type Props = { params: Promise<{ locale: string; section: string; slug: string }> };
 export function generateStaticParams() {
@@ -71,6 +72,7 @@ export default async function Detail({ params }: Props) {
       <p>{t('Complete a run to record a personal best. Practice scores are saved on this device.','Termina una partida para registrar tu récord personal. Las puntuaciones de práctica se guardan en este dispositivo.')}</p>
       <Link href={pagePath(locale,'contact')+'?game='+game.id}>{t('Report a game issue','Informar de un problema')}</Link>
     </section>
+    <GameLeaderboard key={game.id} locale={locale} gameId={game.id}/>
     <section className="home-section"><div className="section-head"><h2>{t('Related games','Juegos relacionados')}</h2></div><GameGrid entries={related} locale={locale}/></section>
   </>;
 }

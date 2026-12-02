@@ -6,7 +6,7 @@ import { brand, indexable, productionOrigin } from '@/lib/brand';
 import { isLocale } from '@/lib/i18n';
 import { notFound } from 'next/navigation';
 import { Shell } from '@/components/shell';
-import { authConfigured } from '@/lib/server/supabase';
+import { authConfigured } from '@/lib/server/auth';
 import { verifiedPublisher } from '@/lib/server/adsense';
 
 const publisher=verifiedPublisher();
@@ -24,5 +24,8 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  return <html lang={locale} suppressHydrationWarning><body><Shell locale={locale} connected={authConfigured()}>{children}</Shell></body></html>;
+  // This hint is safe to prerender. The Worker still authenticates on each
+  // account API request using runtime secrets, never build-time credentials.
+  const connected = authConfigured() || process.env.KIVORRA_CF_PREVIEW_ASSETS === '1';
+  return <html lang={locale} suppressHydrationWarning><body><Shell locale={locale} connected={connected}>{children}</Shell></body></html>;
 }

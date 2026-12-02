@@ -10,26 +10,20 @@ test('Postgres policies, privileged validation and moderation are enforced toget
     const member='00000000-0000-4000-8000-000000000001';
     const outsider='00000000-0000-4000-8000-000000000002';
     await db.exec(`
-      create role anon;
-      create role authenticated;
-      create role service_role bypassrls;
-      create schema auth;
-      create table auth.users(id uuid primary key);
-      create function auth.uid() returns uuid language sql stable as $$
-        select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
-      $$;
-      grant usage on schema auth to authenticated,anon,service_role;
-      insert into auth.users values ('${member}'),('${outsider}');
+      create role kivorra_guest;
+      create schema neon_auth;
+      create table neon_auth."user"(id uuid primary key);
+      insert into neon_auth."user" values ('${member}'),('${outsider}');
     `);
-    const sql=await readFile('supabase/migrations/20261129010000_arcade.sql','utf-8');
-    await db.exec(sql);
-    await db.exec(await readFile('supabase/migrations/20261202010000_player_progress.sql','utf-8'));
+    for(const file of ['0001_arcade.sql','0002_player_progress.sql']){
+      await db.exec(await readFile('db/migrations/'+file,'utf8'));
+    }
     await db.exec(`insert into public.profiles(id,username,ranking_visible) values
        ('${member}','arcade_tester',true),('${outsider}','another_tester',false);
        insert into public.admin_members values ('${member}');`);
-    const first=await db.query<{id:string}>(`select id from auth.users where id=$1`,[member]);
+    const first=await db.query<{id:string}>(`select id from neon_auth."user" where id=$1`,[member]);
     assert.equal(first.rows[0].id,member);
-    await db.exec(`set role authenticated; set "request.jwt.claim.sub" = '${outsider}';`);
+    await db.exec(`set role kivorra_player; set "kivorra.actor_id" = '${outsider}';`);
     assert.equal((await db.query('select * from public.profiles')).rows.length,1);
     assert.equal((await db.query('select * from public.profiles where id=$1',[member])).rows.length,0);
     assert.equal((await db.query("update public.profiles set username='unpermitted' where id=$1 returning id",[member])).rows.length,0);
@@ -44,13 +38,13 @@ test('Postgres policies, privileged validation and moderation are enforced toget
     const summary=await db.query<{summary:unknown}>('select public.player_practice_summary() as summary');
     assert.deepEqual(summary.rows[0].summary,{activeDays:[practiceDay],minutesMs:50000,records:[{game:'flag-master',difficulty:'standard',best:200,runs:1}]});
     await assert.rejects(db.query("insert into public.player_game_visits values ($1,'flag-master',now())",[member]),/row-level security/i);
-    await db.exec(`set "request.jwt.claim.sub" = '${member}';`);
+    await db.exec(`set "kivorra.actor_id" = '${member}';`);
     assert.equal((await db.query('select * from public.player_game_visits')).rows.length,0);
     assert.deepEqual((await db.query<{summary:unknown}>('select public.player_practice_summary() as summary')).rows[0].summary,
       {activeDays:[],minutesMs:0,records:[]});
-    await db.exec('reset role; set role anon;');
+    await db.exec('reset role; set role kivorra_guest;');
     await assert.rejects(db.query('select public.player_practice_summary()'),/permission denied/i);
-    await db.exec('reset role; set role service_role;');
+    await db.exec('reset role;');
     const questions=JSON.stringify(Array.from({length:5},()=>({prompt:{en:'Question',es:'Pregunta'},valid:['right'],explanation:{en:'Right',es:'Bien'}})));
     const day=utcDate();
     const {rows:[created]}=await db.query<{id:string}>('select public.start_ranked_run($1,\'world\',$2,$3) as id',[member,day,questions]);
@@ -74,12 +68,12 @@ test('Postgres policies, privileged validation and moderation are enforced toget
     }
     const reports=await db.query<{id:string}>('select id from public.feedback_reports');
     assert.equal(reports.rows.length,4);
-    await db.exec(`reset role; set role authenticated; set "request.jwt.claim.sub" = '${member}';`);
+    await db.exec(`reset role; set role kivorra_player; set "kivorra.actor_id" = '${member}';`);
     const moderated=await db.query<{ok:boolean}>('select public.moderate_feedback($1,\'reviewed\') ok',[reports.rows[0].id]);
     assert.equal(moderated.rows[0].ok,true);
     await db.exec('reset role;');
     assert.equal((await db.query('select * from public.admin_audit_logs')).rows.length,1);
-    await db.query('delete from auth.users where id=$1',[outsider]);
+    await db.query('delete from neon_auth."user" where id=$1',[outsider]);
     assert.equal((await db.query('select * from public.player_game_visits')).rows.length,0);
     assert.equal((await db.query('select * from public.practice_results')).rows.length,0);
   }finally{await db.close();}
