@@ -1,6 +1,6 @@
 'use client';
 
-import { gameById,gamePath } from '@/lib/catalog';
+import { RankedSession } from './connected';
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -40,7 +40,6 @@ export function Duels({locale,invitation}:{locale:Locale;invitation?:string}){
       <h2><UsersRound size={21} style={{display:'inline'}}/> {room.challenge==='world'?t('World capitals duel','Duelo de capitales'):t('Football duel','Duelo de fútbol')}</h2>
       <p>{room.utc_day} UTC · {room.expired?t('Expired','Caducado'):room.joined?t('Two players joined','Dos jugadores en la sala'):t('Waiting for your opponent','Esperando al oponente')}</p>
       <div className="row">
-        {!room.expired&&<Link className="btn primary" href={gamePath(locale,gameById(room.challenge==='football'?'football-journey':'capital-challenge')!)+'#competitive'}>{t('Play the ranked round','Jugar la ronda clasificatoria')}</Link>}
         <button className="btn secondary" type="button" disabled={busy} onClick={()=>void send({action:'view',code:room.code})}>{t('Refresh scores','Actualizar puntuaciones')}</button>
         {!room.expired&&!room.joined&&room.seat==='host'&&<button className="btn secondary" type="button" onClick={async()=>{
           const url=new URL(path+'?code='+room.code,window.location.origin).href;
@@ -48,6 +47,7 @@ export function Duels({locale,invitation}:{locale:Locale;invitation?:string}){
           try{await navigator.clipboard.writeText(url);}catch{ /* The read-only field still exposes the share link. */ }
         }}><Clipboard size={16}/>{t('Copy invitation','Copiar invitación')}</button>}
       </div>
+      {!room.expired&&<RankedSession key={room.code} locale={locale} challenge={room.challenge} available onComplete={()=>void send({action:'view',code:room.code})}/>}
       <p style={{marginTop:12}}>{t('Room code','Código de sala')} <code>{room.code}</code></p>
       {link&&<label className="field">{t('Invitation link','Enlace de invitación')}<input readOnly value={link}/></label>}
       <div className="record-list"><div><span>{t('Host','Anfitrión')}{room.seat==='host'?' · '+t('You','Tú'):''}</span><strong>{room.host_score??'—'}</strong></div>

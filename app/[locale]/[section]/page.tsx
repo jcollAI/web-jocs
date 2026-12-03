@@ -11,7 +11,7 @@ import { db,playerQueries,privilegedConfigured } from '@/lib/server/db';
 import { signOut } from '@/lib/server/account-actions';
 import { moderateReport } from '@/lib/server/moderation';
 import { CategoryList, DailyCards, DailyClock, GameGrid, PersonalStats, Preferences, Shelf } from '@/components/catalog-ui';
-import { AccountData, AccountForm, Feedback, ProfileForm } from '@/components/connected';
+import { AccountData, AccountForm, Feedback, ProfileForm, PublicNickname } from '@/components/connected';
 import { EmptyState } from '@/components/shell';
 import { Duels } from '@/components/duels';
 
@@ -102,10 +102,13 @@ export default async function SectionPage({params,searchParams}:Props){
       .then((rows)=>rows[0],()=>[]);
     const profile=profileRows[0] as {username:string;avatar:string}|undefined;
     const aliasSql=db();
-    const rankingAlias=aliasSql?await aliasSql`select public.player_public_alias(${identity.id}::uuid) as alias`.then((rows)=>rows[0]?.alias as string|undefined,()=>undefined):undefined;
+    const rankingAlias=aliasSql?await aliasSql`select public.player_public_alias(${identity.id}::uuid) as alias,
+      (select nickname from public.player_public_nicknames where user_id=${identity.id}::uuid) as nickname`
+      .then((rows)=>rows[0] as {alias:string;nickname:string|null}|undefined,()=>undefined):undefined;
     return <>{intro(identity.email)}
       <form action={signOut.bind(null,locale)}><button className="btn secondary" type="submit">{t('Sign out','Cerrar sesión')}</button></form>
-      <ProfileForm locale={locale} profile={profile??undefined} rankingAlias={rankingAlias}/><AccountData locale={locale} deletion={process.env.NEON_AUTH_SELF_DELETE_ENABLED==='true'}/></>;
+      <PublicNickname locale={locale} rankingAlias={rankingAlias?.alias} nickname={rankingAlias?.nickname??undefined}/>
+      <ProfileForm locale={locale} profile={profile??undefined}/><AccountData locale={locale} deletion={process.env.NEON_AUTH_SELF_DELETE_ENABLED==='true'}/></>;
   }
   if(key==='admin'){
     const identity=await currentUser();
@@ -144,12 +147,12 @@ export default async function SectionPage({params,searchParams}:Props){
   const copy:Partial<Record<Section,[string,string]>>={
     about:[brand.name+' is a browser arcade with original short games and daily challenges. It covers football, geography, words, trivia, logic and arcade skills. The featured games are selected by the project team.',
       brand.name+' es un arcade de navegador con juegos cortos originales y retos diarios. Incluye fútbol, geografía, palabras, cultura general, lógica y habilidad. El equipo del proyecto selecciona los juegos destacados.'],
-    privacy:['Guest favorites, color preference and practice records are stored in your browser. If accounts are enabled, Managed Neon Auth processes email and session data and stores signed-in favorites, game activity and practice records. Public leaderboards automatically show game counts, session time and verified scores under a generated alias. Your email, chosen username, avatar and full practice history are not shown. This preview uses no advertising or analytics tags.',
-      'Los favoritos, el tema y los récords de invitado se guardan en tu navegador. Si las cuentas están habilitadas, Neon Auth gestiona el correo, los datos de sesión y guarda los favoritos, la actividad y los récords de práctica con sesión iniciada. Las clasificaciones públicas muestran automáticamente el número de partidas, tiempo de sesión y puntuaciones verificadas con un alias generado. No se muestran tu correo, nombre de usuario, avatar ni historial completo de práctica. Esta vista previa no usa etiquetas publicitarias ni analíticas.'],
+    privacy:['Guest favorites, color preference and practice records are stored in your browser. If accounts are enabled, Managed Neon Auth processes email and session data and stores signed-in favorites, game activity and practice records. Public leaderboards automatically show game counts, session time and verified scores under your chosen public nickname or, if none is set, a generated alias. Your email, chosen username, avatar and full practice history are not shown. This preview uses no advertising or analytics tags.',
+      'Los favoritos, el tema y los récords de invitado se guardan en tu navegador. Si las cuentas están habilitadas, Neon Auth gestiona el correo, los datos de sesión y guarda los favoritos, la actividad y los récords de práctica con sesión iniciada. Las clasificaciones públicas muestran automáticamente el número de partidas, tiempo de sesión y puntuaciones verificadas con el apodo público que elijas o, si no has elegido uno, con un alias generado. No se muestran tu correo, nombre de usuario, avatar ni historial completo de práctica. Esta vista previa no usa etiquetas publicitarias ni analíticas.'],
     cookies:['The preview uses browser storage for game progress and preferences. Signed-in accounts use essential session cookies. You can change local privacy preferences in Settings.',
       'La vista previa usa almacenamiento del navegador para las partidas y preferencias. Las cuentas usan cookies de sesión esenciales. Puedes cambiar tus preferencias de privacidad en Ajustes.'],
-    terms:['This preview is for testing free browser games. Public rankings use an automatically generated alias. The content and scores can change as the platform is tested.',
-      'Esta vista previa sirve para probar juegos gratuitos de navegador. Las clasificaciones públicas usan un alias generado automáticamente. El contenido y las puntuaciones pueden cambiar durante las pruebas.'],
+    terms:['This preview is for testing free browser games. Public rankings show your chosen public nickname or a generated alias. The content and scores can change as the platform is tested.',
+      'Esta vista previa sirve para probar juegos gratuitos de navegador. Las clasificaciones públicas muestran tu apodo público o un alias generado. El contenido y las puntuaciones pueden cambiar durante las pruebas.'],
   };
   const about=copy[key];
   return <>{intro()}<section className="prose-panel"><p>{about?t(...about):brand.description[locale]}</p>

@@ -21,11 +21,11 @@ function EmptyScope({locale}:{locale:RunProps['locale']}){
 }
 
 export function Quiz(run: RunProps) {
-  const { game, locale, seed, day, difficulty, scope='all', onFinish } = run;
+  const { game, locale, seed, day, difficulty, scope='all', onFinish, ranked, record } = run;
   const t = (en: string, es: string) => say(locale,en,es);
   // GameHost keys the engine by session, so this snapshot stays fixed while playing.
   const [list] = useState(() => questions(game.id,random(seed),roundsByDifficulty[difficulty],day,difficulty,
-    day===undefined ? readQuizHistory(game.id,difficulty) : [],scope));
+    day===undefined && !ranked ? readQuizHistory(game.id,difficulty) : [],scope));
   const [index,setIndex] = useState(0);
   const [selected,setSelected] = useState<number>();
   const [score,setScore] = useState(0);
@@ -37,11 +37,14 @@ export function Quiz(run: RunProps) {
   },[day,difficulty,game.id,question]);
   if(!question)return <EmptyScope locale={locale}/>;
   function answer(choice: number) {
-    if (selected !== undefined) return;
+    if (selected !== undefined || choice===removed) return;
+    record?.('answer',choice);
     setSelected(choice);
     if (choice === question.correct) setScore(score + 100);
   }
   function next() {
+    if(selected===undefined)return;
+    record?.('next');
     if (index === list.length - 1) onFinish(score, t('Correct answers','Aciertos') + ' · ' + score / 100 + '/' + list.length);
     else { setIndex(index+1); setSelected(undefined); setRemoved(undefined); }
   }
@@ -56,7 +59,7 @@ export function Quiz(run: RunProps) {
         hidden={removed === choiceIndex} onClick={() => answer(choiceIndex)} disabled={selected !== undefined}>{right && <Check size={17}/>} {wrong && <X size={17}/>} {choice[locale]}</button>;
     })}</div>
     {game.id==='knowledge-battle' && difficulty!=='hard' && lifeline === undefined && selected === undefined &&
-      <div><button type="button" className="btn secondary" onClick={() => {setLifeline(index); setRemoved(question.choices.findIndex((_,i)=>i!==question.correct));}}><Lightbulb size={16}/>{t('Use lifeline','Usar comodín')}</button></div>}
+      <div><button type="button" className="btn secondary" onClick={() => {record?.('lifeline');setLifeline(index); setRemoved(question.choices.findIndex((_,i)=>i!==question.correct));}}><Lightbulb size={16}/>{t('Use lifeline','Usar comodín')}</button></div>}
     <div className="feedback" aria-live="polite">{selected !== undefined && <>
       <strong className={selected === question.correct ? 'success-text' : 'error-text'}>{selected === question.correct ? t('Correct','Correcto') : t('Incorrect','Incorrecto')}</strong>
       {selected !== question.correct && <p>{t('Correct answer','Respuesta correcta')} <strong>{question.choices[question.correct][locale]}</strong></p>}
@@ -66,7 +69,7 @@ export function Quiz(run: RunProps) {
   </div>;
 }
 
-export function WrittenGame({ game, locale, seed, day, difficulty, scope='all', endless, onFinish }: RunProps) {
+export function WrittenGame({ game, locale, seed, day, difficulty, scope='all', endless, onFinish, record }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
   const [index,setIndex] = useState(0);
   const [value,setValue] = useState('');
@@ -83,6 +86,7 @@ export function WrittenGame({ game, locale, seed, day, difficulty, scope='all', 
   const closed = feedback==='correct' || feedback==='skipped';
   function submit() {
     if (!value.trim() || closed) return;
+    record?.('answer',value);
     const guess = normalize(value);
     const correct = [...Object.values(question.answer), ...question.aliases].some((name)=>normalize(name)===guess);
     if (correct) {
@@ -95,6 +99,8 @@ export function WrittenGame({ game, locale, seed, day, difficulty, scope='all', 
     }
   }
   function next() {
+    if(!closed)return;
+    record?.('next');
     if (!endless&&index+1 === list.length) onFinish(score);
     else { setIndex(index+1); setValue(''); setHints(0); setFeedback('none'); setTries(0); }
   }
@@ -107,8 +113,8 @@ export function WrittenGame({ game, locale, seed, day, difficulty, scope='all', 
     {!closed && <form className="form-stack" onSubmit={(event)=>{event.preventDefault();submit();}}>
       <label className="field">{t('Your answer','Tu respuesta')}<input value={value} maxLength={90} onChange={(event)=>setValue(event.target.value)} autoComplete="off" /></label>
       <div className="row"><button className="btn primary" type="submit" disabled={!value.trim()}>{t('Submit','Comprobar')}</button>
-        {hints < question.hints.length && <button className="btn secondary" type="button" onClick={()=>setHints(hints+1)}><Lightbulb size={16}/>{t('Hint','Pista')}</button>}
-        <button className="btn secondary" type="button" onClick={()=>setFeedback('skipped')}>{t('Reveal','Mostrar')}</button></div>
+        {hints < question.hints.length && <button className="btn secondary" type="button" onClick={()=>{record?.('hint');setHints(hints+1);}}><Lightbulb size={16}/>{t('Hint','Pista')}</button>}
+        <button className="btn secondary" type="button" onClick={()=>{record?.('reveal');setFeedback('skipped');}}>{t('Reveal','Mostrar')}</button></div>
     </form>}
     <p aria-live="polite" className="feedback">{feedback==='miss' ? t('Try another answer. Attempts left: ','Prueba otra respuesta. Intentos restantes: ')+(3-tries) :
       closed ? question.answer[locale] : ''}</p>
@@ -120,7 +126,7 @@ export function WrittenGame({ game, locale, seed, day, difficulty, scope='all', 
   </div>;
 }
 
-export function CompareGame({ game, locale, seed, difficulty, scope='all', onFinish }: RunProps) {
+export function CompareGame({ game, locale, seed, difficulty, scope='all', onFinish, record }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
   const [stat,setStat]=useState<keyof typeof footballStatLabels>('all');
   const [period,setPeriod]=useState<keyof typeof footballPeriodLabels>('all');
@@ -140,10 +146,10 @@ export function CompareGame({ game, locale, seed, difficulty, scope='all', onFin
   return <div className="exercise">
     <span className="counter">{t('Round','Ronda')} {index+1} / {list.length}</span><h2>{item.unit[locale]}</h2>
     {football&&index===0&&!reveal&&<div className="row compare-filters">
-      <label className="field">{t('Statistic','Estadística')}<select value={stat} onChange={(e)=>{setStat(e.target.value as typeof stat);setPeriod('all');}}>
+      <label className="field">{t('Statistic','Estadística')}<select value={stat} onChange={(e)=>{record?.('stat',e.target.value);setStat(e.target.value as typeof stat);setPeriod('all');}}>
         {(Object.keys(footballStatLabels) as (keyof typeof footballStatLabels)[]).filter(value=>value==='all'||statSets.some(set=>set.stat===value)).map((value)=><option key={value} value={value}>{footballStatLabels[value][locale]}</option>)}
       </select></label>
-      <label className="field">{t('Period','Periodo')}<select value={period} onChange={(e)=>setPeriod(e.target.value as typeof period)}>
+      <label className="field">{t('Period','Periodo')}<select value={period} onChange={(e)=>{record?.('period',e.target.value);setPeriod(e.target.value as typeof period);}}>
         {periods.map((value)=><option key={value} value={value}>{footballPeriodLabels[value][locale]}</option>)}
       </select></label>
     </div>}
@@ -152,19 +158,22 @@ export function CompareGame({ game, locale, seed, difficulty, scope='all', onFin
       <div className="stat"><span>{item.right[locale]}</span><strong>{reveal ? number.format(item.z) : '?'}</strong></div>
     </div>
     <div className="row">{[true,false].map((value)=> <button key={String(value)} className="btn secondary" disabled={reveal} type="button" onClick={()=>{
+      if(reveal)return;
+      record?.('compare',value);
       setHigher(value);
       if (value===(item.z>item.a)) setScore(score+100);
     }}>{value ? t('Higher','Mayor') : t('Lower','Menor')}</button>)}</div>
     {reveal && <div className="row"><p role="status" className={correct?'success-text':'error-text'}>{correct?t('Correct','Correcto'):t('Incorrect','Incorrecto')}</p>
       <a className="text-link" href={item.source} target="_blank" rel="noreferrer">{t('Source','Fuente')}</a></div>}
     {reveal && <div><button className="btn primary" type="button" onClick={()=>{
+      record?.('next');
       if (index+1===list.length) onFinish(score);
       else { setIndex(index+1);setHigher(undefined); }
     }}>{index+1===list.length ? t('See results','Ver resultados') : t('Next round','Siguiente ronda')}<ChevronRight size={18}/></button></div>}
   </div>;
 }
 
-export function OrderGame({ locale, seed, difficulty, scope='all', onFinish }: RunProps) {
+export function OrderGame({ locale, seed, difficulty, scope='all', onFinish, record }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
   const list = useMemo(()=>{
     const eligible=scope==='all'?timelines:timelines.filter(round=>timelineInScope(round,scope));
@@ -184,12 +193,12 @@ export function OrderGame({ locale, seed, difficulty, scope='all', onFinish }: R
       key={position} type="button" disabled={checked} onClick={()=>setOrdered(ordered.filter((index)=>index!==position))}>
       <b>{i+1}.</b> {list[position].name[locale]} {checked && ' · '+list[position].year}</button>)}</div>
     {checked && <p role="status">{t('Correct order','Orden correcto')} · {solution.map((entry)=>entry.year).join(' → ')}</p>}
-    <div>{checked ? <button className="btn primary" onClick={()=>onFinish(score)}>{t('See results','Ver resultados')}</button> :
-      <button className="btn primary" type="button" disabled={ordered.length!==list.length} onClick={()=>setChecked(true)}>{t('Check order','Comprobar orden')}</button>}</div>
+    <div>{checked ? <button className="btn primary" onClick={()=>{record?.('next');onFinish(score);}}>{t('See results','Ver resultados')}</button> :
+      <button className="btn primary" type="button" disabled={ordered.length!==list.length} onClick={()=>{if(checked||ordered.length!==list.length)return;record?.('order',ordered);setChecked(true);}}>{t('Check order','Comprobar orden')}</button>}</div>
   </div>;
 }
 
-export function MapGame({ locale, seed, difficulty, scope='all', onFinish }: RunProps) {
+export function MapGame({ locale, seed, difficulty, scope='all', onFinish, record }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
   const rounds = useMemo(()=>{
     const rng = random(seed);
@@ -206,6 +215,7 @@ export function MapGame({ locale, seed, difficulty, scope='all', onFinish }: Run
   const correct = picked===round.country.iso;
   const choose = (iso: string) => {
     if (picked || !round.options.some((item)=>item.iso===iso)) return;
+    record?.('answer',iso);
     setPicked(iso);
     if (iso===round.country.iso) setScore(score+100);
   };
@@ -229,6 +239,7 @@ export function MapGame({ locale, seed, difficulty, scope='all', onFinish }: Run
       onClick={()=>choose(item.iso)}>{'ABCD'[i]}</button>)}</div>
     {picked && <><p role="status" className={correct?'success-text':'error-text'}>{correct?t('Correct','Correcto'):t('The highlighted country is the answer.','El país resaltado es la respuesta.')}</p>
       <div><button className="btn primary" type="button" onClick={()=>{
+        record?.('next');
         if(index+1===rounds.length) onFinish(score);
         else {setIndex(index+1);setPicked(undefined);}
       }}>{index+1===rounds.length?t('See results','Ver resultados'):t('Next round','Siguiente ronda')}</button></div></>}

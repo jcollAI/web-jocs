@@ -11,7 +11,7 @@ import { playerQueries } from './db';
 export type FormMessage = { text: string; ok: boolean };
 const email=z.email().max(254);
 const password=z.string().min(10).max(128);
-const forms=z.enum(['signin','signup','forgot','reset','google','profile','sync','delete']);
+const forms=z.enum(['signin','signup','forgot','reset','google','profile','nickname','sync','delete']);
 
 export async function accountAction(locale:Locale, _old:FormMessage, form:FormData):Promise<FormMessage> {
   if(!isLocale(locale))return {text:'Invalid request.',ok:false};
@@ -75,6 +75,24 @@ export async function accountAction(locale:Locale, _old:FormMessage, form:FormDa
     }
     revalidatePath(account);
     return result('Profile saved.','Perfil guardado.',true);
+  }
+  if(kind.data==='nickname'){
+    const value=form.get('nickname');
+    const nickname=form.get('reset')==='yes'?'':typeof value==='string'&&value.length<=64?value.trim():null;
+    if(nickname===null||nickname!==''&&(!/^[A-Za-z0-9][A-Za-z0-9_-]{2,23}$/.test(nickname)||/^player-/i.test(nickname))){
+      return result('Use 3–24 letters, numbers, underscores or hyphens. Start with a letter or number; Player- is reserved.','Usa de 3 a 24 letras, números, guiones bajos o guiones. Empieza por una letra o un número; Player- está reservado.');
+    }
+    try{
+      await playerQueries(user.id,(sql)=>nickname?[sql`insert into public.player_public_nicknames(user_id,nickname)
+        values (${user.id},${nickname}) on conflict (user_id) do update set nickname=excluded.nickname`]:
+        [sql`delete from public.player_public_nicknames where user_id=${user.id}`]);
+    }catch(error){
+      if((error as {code?:string}).code==='23505')return result('That public nickname is taken.','Ese apodo público ya está en uso.');
+      return generic();
+    }
+    revalidatePath(account);
+    return nickname?result('Public nickname saved.','Apodo público guardado.',true):
+      result('Generated alias restored.','Alias generado restaurado.',true);
   }
   if(kind.data==='sync'){
     const payload=form.get('state');

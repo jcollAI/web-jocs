@@ -8,7 +8,7 @@ import { adjacentTiles, dropTile, makeSudoku, slidingStart } from '@/lib/games/p
 import { random, shuffled } from '@/lib/games/random';
 import type { RunProps } from './types';
 
-export function Sudoku({ locale, seed, difficulty, onFinish }: RunProps) {
+export function Sudoku({ locale, seed, difficulty, onFinish, record }: RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const { puzzle,solution }=useMemo(()=>makeSudoku(seed,difficulty),[seed,difficulty]);
   const [entries,setEntries]=useState<number[]>(()=>[...puzzle]);
@@ -19,6 +19,7 @@ export function Sudoku({ locale, seed, difficulty, onFinish }: RunProps) {
   const filled=entries.filter((value,index)=>value&&!puzzle[index]).length;
   const number=(value:number)=>{
     if(puzzle[cell]||correct) return;
+    record?.('digit',[cell,value]);
     setEntries(entries.map((old,index)=>index===cell?value:old));
     setChecked(false);
   };
@@ -46,12 +47,12 @@ export function Sudoku({ locale, seed, difficulty, onFinish }: RunProps) {
     <div className="controls">{Array.from({length:9},(_,i)=><button type="button" key={i} onClick={()=>number(i+1)}>{i+1}</button>)}
       <button type="button" aria-label={t('Clear cell','Borrar casilla')} onClick={()=>number(0)}>⌫</button></div>
     <p role="status">{correct?t('Grid solved.','Cuadrícula resuelta.'):checked?t('Incorrect entries are marked.','Las casillas incorrectas están marcadas.'):''}</p>
-    <div>{correct?<button className="btn primary" type="button" onClick={()=>onFinish(blanks*20)}>{t('See results','Ver resultados')}</button>:
+    <div>{correct?<button className="btn primary" type="button" onClick={()=>{record?.('finish');onFinish(blanks*20);}}>{t('See results','Ver resultados')}</button>:
       <button className="btn secondary" type="button" onClick={()=>setChecked(true)}>{t('Check entries','Comprobar casillas')}</button>}</div>
   </div>;
 }
 
-export function Merge({ locale, seed, difficulty, onFinish }: RunProps) {
+export function Merge({ locale, seed, difficulty, onFinish, record }: RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const cap=difficulty==='easy'?6:difficulty==='hard'?4:5;
   const maxTurns=difficulty==='easy'?30:difficulty==='hard'?55:42;
@@ -63,6 +64,7 @@ export function Merge({ locale, seed, difficulty, onFinish }: RunProps) {
   function drop(index:number){
     if(finished||columns[index].length>=cap&&columns[index].at(-1)!==tiles[turn]) return;
     const result=dropTile(columns[index],tiles[turn]);
+    record?.('drop',index);
     setColumns(columns.map((old,i)=>i===index?result.column:old));
     setScore(score+result.points);
     setTurn(turn+1);
@@ -78,13 +80,13 @@ export function Merge({ locale, seed, difficulty, onFinish }: RunProps) {
       {columns.map((column,index)=><button className="btn secondary drop-btn" type="button" key={index} onClick={()=>drop(index)}
         disabled={finished||column.length>=cap&&column.at(-1)!==tiles[turn]} aria-label={t('Drop in column','Soltar en columna')+' '+(index+1)}><ArrowDown size={17}/></button>)}
     </div>
-    <div><button className="btn primary" type="button" onClick={()=>onFinish(score)}>{finished?t('See results','Ver resultados'):t('End run','Terminar partida')}</button></div>
+    <div><button className="btn primary" type="button" onClick={()=>{record?.('finish');onFinish(score);}}>{finished?t('See results','Ver resultados'):t('End run','Terminar partida')}</button></div>
   </div>;
 }
 
 const symbols=[Sun,Moon,Star,Diamond,Heart,Flame,Sparkles,Zap];
 const symbolNames=[['Sun','Sol'],['Moon','Luna'],['Star','Estrella'],['Diamond','Diamante'],['Heart','Corazón'],['Flame','Llama'],['Sparkles','Chispas'],['Bolt','Rayo']];
-export function Memory({ locale, seed, difficulty, onFinish }: RunProps) {
+export function Memory({ locale, seed, difficulty, onFinish, record }: RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const count=difficulty==='easy'?4:difficulty==='hard'?8:6;
   const deck=useMemo(()=>shuffled(Array.from({length:count*2},(_,i)=>i%count),random(seed)),[count,seed]);
@@ -94,6 +96,7 @@ export function Memory({ locale, seed, difficulty, onFinish }: RunProps) {
   const done=matched.length===deck.length;
   function reveal(index:number){
     if(revealed.length===2||matched.includes(index)||revealed.includes(index)) return;
+    record?.('flip',index);
     if(revealed.length===0){setRevealed([index]);return;}
     setMoves(moves+1);
     if(deck[index]===deck[revealed[0]]) {setMatched([...matched,...revealed,index]);setRevealed([]);}
@@ -109,12 +112,12 @@ export function Memory({ locale, seed, difficulty, onFinish }: RunProps) {
         aria-label={t('Tile','Ficha')+' '+(index+1)+(visible?' · '+t(...symbolNames[symbol] as [string,string]):'')}>
         {visible?<Symbol size={25}/>:<span>?</span>}</button>;
     })}</div>
-    {revealed.length===2&&<div><button className="btn secondary" type="button" onClick={()=>setRevealed([])}>{t('Turn tiles back','Volver a tapar')}</button></div>}
-    {done&&<div><button className="btn primary" type="button" onClick={()=>onFinish(Math.max(count*20,count*150-moves*15))}>{t('See results','Ver resultados')}</button></div>}
+    {revealed.length===2&&<div><button className="btn secondary" type="button" onClick={()=>{if(revealed.length===2){record?.('hide');setRevealed([]);}}}>{t('Turn tiles back','Volver a tapar')}</button></div>}
+    {done&&<div><button className="btn primary" type="button" onClick={()=>{record?.('finish');onFinish(Math.max(count*20,count*150-moves*15));}}>{t('See results','Ver resultados')}</button></div>}
   </div>;
 }
 
-export function SlidingPuzzle({ locale, seed, difficulty, onFinish }: RunProps) {
+export function SlidingPuzzle({ locale, seed, difficulty, onFinish, record }: RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const size=difficulty==='hard'?4:3;
   const [cells,setCells]=useState(()=>slidingStart(size,seed));
@@ -125,6 +128,7 @@ export function SlidingPuzzle({ locale, seed, difficulty, onFinish }: RunProps) 
   const art='/art/globe.webp';
   function move(index:number){
     if(done||!good.has(index)) return;
+    record?.('slide',index);
     const next=[...cells];
     [next[hole],next[index]]=[next[index],next[hole]];
     setCells(next);setMoves(moves+1);
@@ -138,6 +142,6 @@ export function SlidingPuzzle({ locale, seed, difficulty, onFinish }: RunProps) 
           aria-label={t('Tile','Ficha')+' '+(tile+1)} style={{backgroundImage:'url('+art+')',backgroundSize:size*100+'% '+size*100+'%',
             backgroundPosition:((tile%size)/(size-1)*100)+'% '+(Math.floor(tile/size)/(size-1)*100)+'%'}}><span>{tile+1}</span></button>)}
     </div>
-    {done&&<div><button className="btn primary" type="button" onClick={()=>onFinish(Math.max(50,1100-moves*10))}>{t('See results','Ver resultados')}</button></div>}
+    {done&&<div><button className="btn primary" type="button" onClick={()=>{record?.('finish');onFinish(Math.max(50,1100-moves*10));}}>{t('See results','Ver resultados')}</button></div>}
   </div>;
 }

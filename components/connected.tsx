@@ -24,7 +24,7 @@ export function AccountForm({ locale,mode,google,token }: { locale:Locale;mode:'
   },[mode]);
   return <div className="prose-panel">
     <h2>{label}</h2>
-    {(mode==='signup'||mode==='signin'&&google)&&<p>{t('Your game counts, session time and verified scores appear automatically on public leaderboards under a generated alias. Your email, private profile and full practice history stay private.','Tu número de partidas, tiempo de sesión y puntuaciones verificadas aparecen automáticamente en las clasificaciones públicas con un alias generado. Tu correo, perfil privado e historial completo de práctica no se publican.')}</p>}
+    {(mode==='signup'||mode==='signin'&&google)&&<p>{t('Your game counts, session time and verified scores appear automatically on public leaderboards under a generated alias or a public nickname you choose in your account. Your email, private profile and full practice history stay private.','Tu número de partidas, tiempo de sesión y puntuaciones verificadas aparecen automáticamente en las clasificaciones públicas con un alias generado o un apodo público que elijas en tu cuenta. Tu correo, perfil privado e historial completo de práctica no se publican.')}</p>}
     <form className="form-stack" action={action}>
       <input type="hidden" name="action" value={mode}/>
       {mode!=='reset'&&<label className="field">{t('Email','Correo electrónico')}<input type="email" name="email" maxLength={254} required autoComplete="email"/></label>}
@@ -45,13 +45,12 @@ export function AccountForm({ locale,mode,google,token }: { locale:Locale;mode:'
   </div>;
 }
 
-export function ProfileForm({ locale, profile, rankingAlias }: { locale:Locale;profile?: {username:string;avatar:string}; rankingAlias?:string }){
+export function ProfileForm({ locale, profile }: { locale:Locale;profile?: {username:string;avatar:string} }){
   const t=tFor(locale);
   const [message,action,pending]=useActionState(accountAction.bind(null,locale),initial);
   return <div className="prose-panel">
     <h2>{t('Your profile','Tu perfil')}</h2>
-    <p>{t('Your game counts, session time and verified results appear under your generated alias. Your username, avatar and full practice history stay private.','Tu número de partidas, tiempo de sesión y resultados verificados aparecen con tu alias generado. Tu nombre de usuario, avatar e historial completo de práctica no se publican.')}</p>
-    {rankingAlias&&<p>{t('Your ranking alias:','Tu alias en la clasificación:')} <strong>{rankingAlias}</strong></p>}
+    <p>{t('Your username, avatar and full practice history stay private.','Tu nombre de usuario, avatar e historial completo de práctica no se publican.')}</p>
     <form className="form-stack" action={action}>
       <input type="hidden" name="action" value="profile"/>
       <label className="field">{t('Username','Nombre de usuario')}<input name="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" defaultValue={profile?.username} required/></label>
@@ -62,6 +61,29 @@ export function ProfileForm({ locale, profile, rankingAlias }: { locale:Locale;p
     </form>
     {message.text&&<p role="status" className={message.ok?'success-text':'error-text'}>{message.text}</p>}
   </div>;
+}
+
+export function PublicNickname({locale, nickname, rankingAlias}: {locale:Locale;nickname?:string;rankingAlias?:string}){
+  const t=tFor(locale);
+  const [message,action,pending]=useActionState(accountAction.bind(null,locale),initial);
+  return <section className="prose-panel" aria-labelledby="public-nickname-title">
+    <h2 id="public-nickname-title">{t('Public ranking nickname','Apodo público en clasificaciones')}</h2>
+    <p>{t('This name appears next to your results on all public leaderboards. Do not include personal information. If you leave it blank, rankings show your generated alias.','Este nombre aparece junto a tus resultados en todas las clasificaciones públicas. No incluyas información personal. Si lo dejas en blanco, se mostrará tu alias generado.')}</p>
+    {rankingAlias&&<p>{t('Your ranking alias:','Tu alias en la clasificación:')} <strong>{rankingAlias}</strong></p>}
+    <form className="form-stack" action={action}>
+      <input type="hidden" name="action" value="nickname"/>
+      <label className="field">{t('Public nickname','Apodo público')}
+        <input key={nickname??''} name="nickname" defaultValue={nickname} maxLength={24} autoComplete="off"
+          aria-describedby="public-nickname-help"/>
+      </label>
+      <p id="public-nickname-help">{t('Optional. Use 3–24 letters, numbers, hyphens or underscores. Start with a letter or number.','Opcional. Usa de 3 a 24 letras, números, guiones o guiones bajos. Empieza por una letra o un número.')}</p>
+      <div className="row">
+        <button className="btn primary" type="submit" disabled={pending}>{t('Save public nickname','Guardar apodo público')}</button>
+        {nickname&&<button className="btn secondary" type="submit" name="reset" value="yes" disabled={pending}>{t('Use generated alias','Usar alias generado')}</button>}
+      </div>
+    </form>
+    {message.text&&<p role="status" className={message.ok?'success-text':'error-text'}>{message.text}</p>}
+  </section>;
 }
 
 export function AccountData({ locale,deletion }: { locale:Locale;deletion:boolean }){

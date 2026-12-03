@@ -52,14 +52,16 @@ test('320px ranked Snake completes through the real hosted-style round path and 
     const page=await context.newPage();
     await page.goto('/en/games/snake');
     const board=page.getByRole('region',{name:'Game leaderboard'});
-    await board.getByRole('button',{name:'Start ranked run',exact:true}).tap();
-    await expect(board.getByText('Verified result:',{exact:false})).toBeVisible({timeout:95000});
+    await expect(page.getByText('Your verified score counts automatically',{exact:false})).toBeVisible();
+    await page.getByRole('button',{name:'Start game',exact:true}).tap();
+    await expect(page.getByLabel('Snake board')).toBeVisible();
+    await expect(page.getByText('Added to the world ranking')).toBeVisible();
     const result=board.getByRole('listitem').filter({hasText:alias});
-    await expect(result).toContainText('1 ranked runs');
+    await expect(result).toContainText('Games played');
     await expect(result).not.toContainText(email);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     const exported=await context.request.get('/api/account/export');
-    expect((await exported.json()).rankedPlay[0]).toMatchObject({game_id:'snake'});
+    expect((await exported.json()).rankedNormal[0]).toMatchObject({game_id:'snake'});
     await page.getByText('Participation leaderboard',{exact:true}).click();
     await expect(page.getByRole('listitem').filter({hasText:alias}).filter({hasText:'Recorded games'})).toBeVisible();
   }finally{await context.close();await sql`delete from neon_auth."user" where email=${email}`;}

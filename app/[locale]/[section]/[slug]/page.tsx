@@ -8,11 +8,8 @@ import { seo } from '@/lib/seo';
 import { brand, indexable, productionOrigin } from '@/lib/brand';
 import { CategoryList, Favorite, GameGrid } from '@/components/catalog-ui';
 import { GameHost } from '@/components/games/host';
-import { GameLeaderboard } from '@/components/game-leaderboard';
+import { NormalLeaderboard } from '@/components/normal-leaderboard';
 import { GameActivity } from '@/components/game-activity';
-import { RankedPlay } from '@/components/ranked-play';
-import { hasRankedPlay } from '@/lib/games/ranked-play';
-import { gameRankingMode } from '@/lib/games/leaderboard';
 
 type Props = { params: Promise<{ locale: string; section: string; slug: string }> };
 export function generateStaticParams() {
@@ -70,15 +67,14 @@ export default async function Detail({ params }: Props) {
   return <>
     {schema&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(schema).replace(/</g,'\\u003c')}}/>}
     <nav className="breadcrumbs" aria-label={t('Breadcrumb','Ruta de navegación')}>{breadcrumbs.slice(0,-1).map((crumb)=><span className="row" key={crumb.path}><Link href={crumb.path}>{crumb.name}</Link><ChevronRight size={13}/></span>)}<span>{game.title[locale]}</span></nav>
-    <div className="game-page-head"><div className="page-intro"><h1>{game.title[locale]}</h1><p>{game.description[locale]}</p>{(hasRankedPlay(game.id)||gameRankingMode(game.id))&&<a href="#competitive" className="btn secondary">{t('Competitive ranking','Clasificación competitiva')}</a>}</div><Favorite game={game} locale={locale} labeled/></div>
+    <div className="game-page-head"><div className="page-intro"><h1>{game.title[locale]}</h1><p>{game.description[locale]}</p><a href="#competitive" className="btn secondary">{t('World ranking','Clasificación mundial')}</a></div><Favorite game={game} locale={locale} labeled/></div>
     <Suspense fallback={<p className="prose-panel">{t('Loading game…','Cargando juego…')}</p>}><GameHost locale={locale} game={game}/></Suspense>
-    {gameRankingMode(game.id)&&<GameLeaderboard key={game.id} locale={locale} gameId={game.id}/>}
-    {hasRankedPlay(game.id)&&<RankedPlay key={game.id} locale={locale} game={game.id}/>}
+    <NormalLeaderboard key={game.id} locale={locale} game={game.id}/>
     <section className="prose-panel"><h2>{t('How to play','Cómo jugar')}</h2><p>{game.rules[locale]}</p>
       <p>{t('Complete a run to record a personal best. Practice scores are saved on this device.','Termina una partida para registrar tu récord personal. Las puntuaciones de práctica se guardan en este dispositivo.')}</p>
       <Link href={pagePath(locale,'contact')+'?game='+game.id}>{t('Report a game issue','Informar de un problema')}</Link>
     </section>
-    <GameActivity key={'activity-'+game.id} locale={locale} gameId={game.id} secondary={Boolean(gameRankingMode(game.id))||hasRankedPlay(game.id)}/>
+    <GameActivity key={'activity-'+game.id} locale={locale} gameId={game.id} secondary/>
     <section className="home-section"><div className="section-head"><h2>{t('Related games','Juegos relacionados')}</h2></div><GameGrid entries={related} locale={locale}/></section>
   </>;
 }

@@ -73,29 +73,42 @@ test('registration, email sign-in, guest import, private progress and verified r
   const unauthorized=await page.request.post('/api/competition',{headers:{Origin:app},data:{action:'start',challenge:'world',score:999999}});
   expect(unauthorized.status()).toBe(400);
   await page.goto('/en/rankings?challenge=world');
-  const started=page.waitForResponse((response)=>response.url().endsWith('/api/competition')&&response.request().method()==='POST');
-  await page.getByRole('button',{name:'Start ranked run'}).click();
-  const data=await (await started).json();
-  expect(data.view.round).toBe(0);
-  expect(Object.keys(data.view.question).sort()).toEqual(['choices','prompt']);
+  await expect(page.getByText('Your verified score counts automatically',{exact:false})).toBeVisible();
+  await page.getByRole('button',{name:'Start game',exact:true}).click();
   const panel=page.locator('.exercise');
   for(let round=0;round<5;round++){
-    await expect(panel.locator('.counter')).toContainText(String(round+1)+'/5');
-    await page.waitForTimeout(400);
+    await expect(panel.locator('.counter')).toContainText(String(round+1)+' / 5');
     await panel.locator('.option').first().click();
+    await panel.getByRole('button',{name:round===4?'See results':'Next round'}).click();
   }
-  await expect(page.getByText(/Verified score · \d+ \/ 500/)).toBeVisible();
+  await expect(page.getByText('Added to the world ranking')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('region',{name:'Your world ranking'}).getByText(alias!,{exact:true})).toBeVisible();
   await expect(page.getByText(username,{exact:true})).toHaveCount(0);
   await page.goto('/en/account');
+  const publicNickname='Fan_'+randomBytes(4).toString('hex');
+  await page.getByLabel('Public nickname',{exact:true}).fill(publicNickname);
+  await page.getByRole('button',{name:'Save public nickname'}).click();
+  await expect(page.getByText('Public nickname saved.',{exact:true})).toBeVisible({timeout:30000});
+  const guest=await browser.newPage();
+  try{
+    await guest.goto(app+'/en/rankings?challenge=world');
+    await expect(guest.getByRole('listitem').getByText(publicNickname,{exact:true})).toBeVisible({timeout:30000});
+    await expect(guest.getByText(username,{exact:true})).toHaveCount(0);
+    await expect(guest.getByText(email,{exact:true})).toHaveCount(0);
+  }finally{await guest.close();}
   const promise=page.waitForEvent('download');
   await page.getByRole('link',{name:'Export account data'}).click();
   const file=await promise;
   const exported=JSON.parse(await readFile((await file.path())!,'utf8'));
   expect(exported.favorites).toContainEqual({game:'daily-word'});
-  expect(exported.ranked).toHaveLength(1);
-  expect(exported.rankingAlias).toBe(alias);
+  expect(exported.rankedNormal).toHaveLength(1);
+  expect(exported.rankingAlias).toBe(publicNickname);
+  expect(exported.publicNickname).toBe(publicNickname);
+  await page.getByRole('button',{name:'Use generated alias'}).click();
+  await expect(page.getByText('Generated alias restored.',{exact:true})).toBeVisible({timeout:30000});
+  await expect(page.getByText(alias!,{exact:true})).toBeVisible();
+  await expect(page.getByLabel('Public nickname',{exact:true})).toHaveValue('');
   }finally{
     if(user)await removeFixture(user);
     else await db`delete from neon_auth."user" where email=${email}`;

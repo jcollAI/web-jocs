@@ -14,7 +14,7 @@ import type { RunProps } from './types';
 type Player = ReturnType<typeof playersFor>[number];
 const clubHeading=(code:keyof typeof clubs)=><span className="field-team" key={code}><ClubBadge name={clubs[code]}/><span>{clubs[code]}</span></span>;
 
-export function FootballGrid({locale,seed,difficulty,onFinish}:RunProps) {
+export function FootballGrid({locale,seed,difficulty,onFinish,record:trace}:RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const size=difficulty==='easy'?2:3;
   const {rows,cols,cells}=useMemo(()=>crossingBoard(seed,size),[seed,size]);
@@ -39,6 +39,8 @@ export function FootballGrid({locale,seed,difficulty,onFinish}:RunProps) {
     setMessage(reveal?t('Solution revealed: ','Solución revelada: ')+player.name:t('Correct.','Correcto.'));
   }
   function submit() {
+    if(!value.trim()||!canGuess||filled[cell])return;
+    trace?.('guess',value);
     const player=playersFor(cells[cell]).find((candidate)=>playerMatches(candidate,value));
     if(player&&Object.values(filled).some((entry)=>entry.name===player.name)){
       setMessage(t('That player is already in the grid.','Ese jugador ya está en la cuadrícula.'));
@@ -60,7 +62,7 @@ export function FootballGrid({locale,seed,difficulty,onFinish}:RunProps) {
         const index=r*size+c;
         return <button key={club+col} type="button" className={'option '+(filled[index]?(revealed.includes(index)?'revealed':'right'):cell===index?'selected':'')}
           aria-pressed={cell===index} aria-label={clubs[club]+' × '+clubs[col]+(filled[index]?' · '+filled[index].name:'')}
-          disabled={Boolean(filled[index])} onClick={()=>{setCell(index);setValue('');}}>{filled[index]?.name??'+'}</button>;
+          disabled={Boolean(filled[index])} onClick={()=>{trace?.('select',index);setCell(index);setValue('');}}>{filled[index]?.name??'+'}</button>;
       })])}
     </div>
     {canGuess&&<form className="form-stack" onSubmit={(event)=>{event.preventDefault();submit();}}>
@@ -72,15 +74,15 @@ export function FootballGrid({locale,seed,difficulty,onFinish}:RunProps) {
     <div className="row">
       {!allFilled&&<button className="btn secondary" type="button" onClick={()=>{
         const player=solveCrossing(cells,filled)?.[cell];
-        if(player)record(player,true);
+        if(player){trace?.('reveal');record(player,true);}
       }}>{t('Reveal this square','Revelar esta casilla')}</button>}
-      <button className="btn secondary" type="button" onClick={()=>onFinish(score)}>{allFilled||!canGuess?t('See results','Ver resultados'):t('End run','Terminar partida')}</button>
+      <button className="btn secondary" type="button" onClick={()=>{trace?.('finish');onFinish(score);}}>{allFilled||!canGuess?t('See results','Ver resultados'):t('End run','Terminar partida')}</button>
     </div>
     <p role="status">{message}</p>
   </div>;
 }
 
-export function StartingLineup({locale,seed,onFinish}:RunProps) {
+export function StartingLineup({locale,seed,onFinish,record:trace}:RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const [fixture,setFixture]=useState(seed%matchLineups.length);
   const [filled,setFilled]=useState<Record<number,string>>({});
@@ -104,7 +106,7 @@ export function StartingLineup({locale,seed,onFinish}:RunProps) {
   return <div className="exercise">
     <h2>{t('Write the starting eleven','Escribe el once titular')}</h2>
     <label className="field">{t('Match','Partido')}
-      <select value={fixture} disabled={used.size>0} onChange={(event)=>{setFixture(Number(event.target.value));setCell(0);setValue('');setMessage('');}}>
+      <select value={fixture} disabled={used.size>0} onChange={(event)=>{const index=Number(event.target.value);trace?.('fixture',index);setFixture(index);setCell(0);setValue('');setMessage('');}}>
         {matchLineups.map((item,index)=><option key={index} value={index}>{item.team[locale]} − {item.opponent[locale]} · {item.season}</option>)}
       </select>
     </label>
@@ -112,13 +114,15 @@ export function StartingLineup({locale,seed,onFinish}:RunProps) {
     <span className="counter">{used.size} / 11 · {found*100} pts</span>
     <div className="lineup-board">
       {match.slots.map(({position},index)=><button key={index} type="button" className={'option'+(filled[index]?' right':cell===index?' selected':'')}
-        aria-pressed={cell===index} disabled={Boolean(filled[index])} onClick={()=>{setCell(index);setValue('');}}>
+        aria-pressed={cell===index} disabled={Boolean(filled[index])} onClick={()=>{trace?.('select',index);setCell(index);setValue('');}}>
         <span>{positionNames[position][locale]} {match.slots.filter((slot)=>slot.position===position).length>1?match.slots.slice(0,index+1).filter((slot)=>slot.position===position).length:''}</span>
         {filled[index]&&<strong>{filled[index]}</strong>}
       </button>)}
     </div>
     {!complete&&<form className="form-stack" onSubmit={(event)=>{
       event.preventDefault();
+      if(!value.trim()||complete||filled[cell])return;
+      trace?.('guess',value);
       const player=matchSolution(match,cell,value,used);
       if(player)record(player.name,false);
       else setMessage(t('That player does not fit this position or has already been used.','Ese jugador no ocupa esta posición o ya está en el once.'));
@@ -129,18 +133,18 @@ export function StartingLineup({locale,seed,onFinish}:RunProps) {
       <div className="row"><button className="btn primary" type="submit" disabled={!value.trim()}>{t('Check player','Comprobar jugador')}</button>
         <button className="btn secondary" type="button" onClick={()=>{
           const player=match.slots.find((slot)=>slot.position===match.slots[cell].position&&!used.has(slot.name));
-          if(player)record(player.name,true);
+          if(player){trace?.('reveal');record(player.name,true);}
         }}>{t('Reveal position','Revelar posición')}</button></div>
     </form>}
     <p role="status">{message}</p>
-    <div className="row"><button className="btn secondary" type="button" onClick={()=>onFinish(found*100)}>{complete?t('See results','Ver resultados'):t('End run','Terminar partida')}</button>
+    <div className="row"><button className="btn secondary" type="button" onClick={()=>{trace?.('finish');onFinish(found*100);}}>{complete?t('See results','Ver resultados'):t('End run','Terminar partida')}</button>
       <a className="text-link" href={match.source} target="_blank" rel="noreferrer">{t('Match source','Fuente del partido')}</a></div>
   </div>;
 }
 
 type Side=1|2;
 type Tile={owner:0|Side;player?:Player};
-export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:RunProps) {
+export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish,record:trace}:RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const size=difficulty==='easy'?2:3;
   const {rows,cols,cells}=useMemo(()=>crossingBoard(seed,size,day!==undefined),[seed,size,day]);
@@ -193,7 +197,9 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
 
   function turn(pass:boolean) {
     const playedAt=Date.now()-pauseOffset.current;
-    if(board[cell]||complete||(timed&&playedAt-startedAt>=reserves[side-1]))return;
+    if(paused||board[cell]||complete||(!pass&&!value.trim())||(timed&&playedAt-startedAt>=reserves[side-1]))return;
+    if(pass)trace?.('pass');
+    else trace?.('guess',value);
     const fixed:Record<number,Player>={};
     Object.entries(board).forEach(([i,tile])=>{if(tile.player)fixed[Number(i)]=tile.player;});
     const player=pass?undefined:playersFor(cells[cell],day!==undefined).find((p)=>playerMatches(p,value));
@@ -241,12 +247,12 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
     <h2>{t('Build your territory','Domina el campo')}</h2>
     {day===undefined&&played===0&&!complete&&<div className="row">
       <label className="field">{t('Opponent','Rival')}
-        <select value={local?'local':'computer'} onChange={(event)=>{setLocal(event.target.value==='local');changeClock(0);}}>
+        <select value={local?'local':'computer'} onChange={(event)=>{const chosen=event.target.value==='local';trace?.('opponent',chosen);setLocal(chosen);changeClock(0);}}>
           <option value="computer">{t('Computer','Ordenador')}</option><option value="local">{t('Two players on this device','Dos jugadores en este dispositivo')}</option>
         </select>
       </label>
       {local&&<label className="field">{t('Time per player','Tiempo por jugador')}
-        <select value={clock} onChange={(event)=>changeClock(Number(event.target.value))}>
+        <select value={clock} onChange={(event)=>{const seconds=Number(event.target.value);trace?.('clock',seconds);changeClock(seconds);}}>
           <option value={0}>{t('No clock','Sin reloj')}</option><option value={60}>60 s</option><option value={120}>120 s</option>
         </select>
       </label>}
@@ -261,12 +267,12 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
         const index=r*size+c,tile=board[index];
         return <button type="button" key={club+col} className={'option '+(tile?'territory-'+tile.owner:cell===index?'selected':'')}
           aria-label={clubs[club]+' × '+clubs[col]+(tile?.player?' · '+sideName(tile.owner as Side)+' · '+tile.player.name:'')}
-          disabled={Boolean(tile)||complete} aria-pressed={cell===index} onClick={()=>{setCell(index);setValue('');}}>
+          disabled={Boolean(tile)||complete} aria-pressed={cell===index} onClick={()=>{trace?.('select',index);setCell(index);setValue('');}}>
           {tile?.player?tile.owner+' · '+tile.player.name:tile?t('Blocked','Bloqueada'):'+'}
         </button>;
       })])}
     </div>
-    {complete?<div className="row"><strong role="status">{report}</strong><button className="btn primary" onClick={()=>onFinish(scores[0]*100,report)}>{t('See results','Ver resultados')}</button></div>:
+    {complete?<div className="row"><strong role="status">{report}</strong><button className="btn primary" onClick={()=>{trace?.('finish');onFinish(scores[0]*100,report);}}>{t('See results','Ver resultados')}</button></div>:
       <form className="form-stack" onSubmit={(event)=>{event.preventDefault();turn(false);}}>
         <label className="field">{sideName(side)} · {clubs[cells[cell][0]]} × {clubs[cells[cell][1]]}<input value={value} maxLength={75} autoComplete="off" onChange={(event)=>setValue(event.target.value)}/></label>
         <div className="row"><button type="submit" className="btn primary" disabled={!value.trim()}>{t('Claim space','Tomar zona')}</button>
@@ -276,7 +282,7 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
   </div>;
 }
 
-export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish}:RunProps) {
+export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish,record:trace}:RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const selectable=day===undefined?radarPlayersForScope(scope as FootballScope):radarPlayers;
   const target=day===undefined?selectable[Math.floor(random(seed)()*selectable.length)]:radarTarget(seed,day);
@@ -292,6 +298,8 @@ export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish}:Ru
   if(!target)return <p className="exercise" role="status">{t('No players match this league.','No hay jugadores para esta liga.')}</p>;
 
   function submit() {
+    if(done||!value.trim())return;
+    trace?.('guess',value);
     const key=normalize(value);
     const player=day===undefined?selectable.find(p=>[p.name,...p.aliases].some(name=>normalize(name)===key)):radarGuess(value);
     if(!player||!choices.includes(player.name)){setMessage(t('Choose a player from the available list.','Elige un jugador de la lista disponible.'));return;}
@@ -310,8 +318,8 @@ export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish}:Ru
       </label>
       <datalist id="radar-player-names">{choices.map((name)=><option value={name} key={name}/>)}</datalist>
       <div className="row"><button className="btn primary" type="submit" disabled={!value.trim()}>{t('Compare player','Comparar jugador')}</button>
-        {!hint&&<button className="btn secondary" type="button" onClick={()=>setHint(true)}>{t('Position hint','Pista de posición')}</button>}
-        <button className="btn secondary" type="button" onClick={()=>setGaveUp(true)}>{t('Give up','Rendirse')}</button></div>
+        {!hint&&<button className="btn secondary" type="button" onClick={()=>{trace?.('hint');setHint(true);}}>{t('Position hint','Pista de posición')}</button>}
+        <button className="btn secondary" type="button" onClick={()=>{trace?.('give-up');setGaveUp(true);}}>{t('Give up','Rendirse')}</button></div>
     </form>}
     <p role="status">{message}</p>
     <ol className="radar-results" aria-label={t('Your guesses','Tus intentos')}>{[...history].reverse().map(({name,distance})=><li key={name}>
@@ -320,6 +328,6 @@ export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish}:Ru
       <small>{distance.nation?t('Same national team','Misma selección'):t('Different national team','Selección distinta')} · {distance.role?t('Same position group','Mismo grupo de posición'):t('Different position group','Grupo de posición distinto')} · {t('Clubs in common','Clubes en común')} {distance.shared.length}</small>
     </li>)}</ol>
     {done&&<div className="row"><strong>{target.name}</strong><button className="btn primary" type="button"
-      onClick={()=>onFinish(solved?Math.max(100,(limit-history.length+1)*100-(hint?50:0)):0)}>{t('See results','Ver resultados')}</button></div>}
+      onClick={()=>{trace?.('finish');onFinish(solved?Math.max(100,(limit-history.length+1)*100-(hint?50:0)):0);}}>{t('See results','Ver resultados')}</button></div>}
   </div>;
 }
