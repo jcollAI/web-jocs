@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Check, ChevronRight, Lightbulb, X } from 'lucide-react';
 import { say } from '@/lib/i18n';
@@ -32,6 +32,14 @@ export function Quiz(run: RunProps) {
   const [lifeline,setLifeline] = useState<number>();
   const [removed,setRemoved] = useState<number>();
   const question = list[index];
+  const promptRef=useRef<HTMLHeadingElement>(null);
+  const feedbackRef=useRef<HTMLDivElement>(null);
+  const keyboardAction=useRef(false);
+  useEffect(()=>{
+    if(!keyboardAction.current)return;
+    keyboardAction.current=false;
+    (selected===undefined?promptRef.current:feedbackRef.current)?.focus();
+  },[index,selected]);
   useEffect(() => {
     if(day===undefined&&question)rememberQuizQuestion(game.id,difficulty,question.id);
   },[day,difficulty,game.id,question]);
@@ -47,22 +55,22 @@ export function Quiz(run: RunProps) {
   }
   return <div className="exercise">
     <span className="counter">{t('Round','Ronda')} {index+1} / {list.length}</span>
-    <h2>{question.prompt[locale]}</h2>
+    <h2 ref={promptRef} tabIndex={-1}>{question.prompt[locale]}</h2>
     {question.visual && <div className="engine-feature"><Image src={question.visual} alt={game.id==='flag-master' ? t('Mystery flag','Bandera misteriosa') : t('Mystery country outline','Silueta misteriosa')} width={224} height={126} unoptimized /></div>}
     <div className="options-grid">{question.choices.map((choice, choiceIndex) => {
       const right = selected !== undefined && question.correct === choiceIndex;
       const wrong = selected === choiceIndex && !right;
       return <button className={'option' + (right ? ' right' : wrong ? ' wrong' : '')} type="button" key={choiceIndex}
-        hidden={removed === choiceIndex} onClick={() => answer(choiceIndex)} disabled={selected !== undefined}>{right && <Check size={17}/>} {wrong && <X size={17}/>} {choice[locale]}</button>;
+        hidden={removed === choiceIndex} onClick={(event) => {keyboardAction.current=event.detail===0;answer(choiceIndex);}} disabled={selected !== undefined}>{right && <Check size={17}/>} {wrong && <X size={17}/>} {choice[locale]}</button>;
     })}</div>
     {game.id==='knowledge-battle' && difficulty!=='hard' && lifeline === undefined && selected === undefined &&
       <div><button type="button" className="btn secondary" onClick={() => {setLifeline(index); setRemoved(question.choices.findIndex((_,i)=>i!==question.correct));}}><Lightbulb size={16}/>{t('Use lifeline','Usar comodín')}</button></div>}
-    <div className="feedback" aria-live="polite">{selected !== undefined && <>
+    <div className="feedback" aria-live="polite" ref={feedbackRef} tabIndex={-1}>{selected !== undefined && <>
       <strong className={selected === question.correct ? 'success-text' : 'error-text'}>{selected === question.correct ? t('Correct','Correcto') : t('Incorrect','Incorrecto')}</strong>
       {selected !== question.correct && <p>{t('Correct answer','Respuesta correcta')} <strong>{question.choices[question.correct][locale]}</strong></p>}
       <p>{question.explanation[locale]} {question.source && <a className="text-link" href={question.source} target="_blank" rel="noreferrer">{t('Source','Fuente')}</a>}</p>
     </>}</div>
-    {selected !== undefined && <div><button className="btn primary" type="button" onClick={next}>{index+1===list.length ? t('See results','Ver resultados') : t('Next round','Siguiente ronda')}<ChevronRight size={18}/></button></div>}
+    {selected !== undefined && <div><button className="btn primary" type="button" onClick={(event)=>{keyboardAction.current=event.detail===0;next();}}>{index+1===list.length ? t('See results','Ver resultados') : t('Next round','Siguiente ronda')}<ChevronRight size={18}/></button></div>}
   </div>;
 }
 
@@ -111,7 +119,7 @@ export function WrittenGame({ game, locale, seed, day, difficulty, scope='all', 
         <button className="btn secondary" type="button" onClick={()=>setFeedback('skipped')}>{t('Reveal','Mostrar')}</button></div>
     </form>}
     <p aria-live="polite" className="feedback">{feedback==='miss' ? t('Try another answer. Attempts left: ','Prueba otra respuesta. Intentos restantes: ')+(3-tries) :
-      closed ? question.answer[locale] : ''}</p>
+      closed ? (feedback==='correct' ? t('Correct! ','¡Correcto! ') : t('Answer: ','Respuesta: '))+question.answer[locale] : ''}</p>
     {endless&&<div><button className="btn secondary" type="button" onClick={()=>onFinish(score)}>{t('End run','Terminar partida')}</button></div>}
     {closed && <div className="row">
       <button className="btn primary" type="button" onClick={next}>{!endless&&index+1===list.length ? t('See results','Ver resultados') : t('Next round','Siguiente ronda')}<ChevronRight size={18}/></button>
@@ -178,16 +186,39 @@ export function OrderGame({ locale, seed, difficulty, scope='all', onFinish }: R
   const score = ordered.filter((position,i)=>list[position]===solution[i]).length*100;
   return <div className="exercise">
     <h2>{t('Earliest to latest','De más antiguo a más reciente')}</h2>
+    <p>{t('Select events to place them. Select one again to remove it from your order.','Pulsa los sucesos para colocarlos. Pulsa uno de nuevo para quitarlo de tu orden.')}</p>
     <div className="link-list">{list.map((entry,i)=><button className="option" type="button" key={entry.year} hidden={ordered.includes(i)}
       onClick={()=>setOrdered([...ordered,i])}>{entry.name[locale]}</button>)}</div>
+    <h3>{t('Your order','Tu orden')} · {ordered.length}/{list.length}</h3>
     <div className="link-list">{ordered.map((position,i)=><button className={'option '+(checked ? list[position]===solution[i] ? 'right' : 'wrong' : '')}
       key={position} type="button" disabled={checked} onClick={()=>setOrdered(ordered.filter((index)=>index!==position))}>
       <b>{i+1}.</b> {list[position].name[locale]} {checked && ' · '+list[position].year}</button>)}</div>
-    {checked && <p role="status">{t('Correct order','Orden correcto')} · {solution.map((entry)=>entry.year).join(' → ')}</p>}
+    {checked && <div role="status"><h3>{t('Correct order','Orden correcto')}</h3>
+      <ol className="initial-clues">{solution.map((entry)=><li key={entry.year}>{entry.year} · {entry.name[locale]}</li>)}</ol>
+    </div>}
     <div>{checked ? <button className="btn primary" onClick={()=>onFinish(score)}>{t('See results','Ver resultados')}</button> :
       <button className="btn primary" type="button" disabled={ordered.length!==list.length} onClick={()=>setChecked(true)}>{t('Check order','Comprobar orden')}</button>}</div>
   </div>;
 }
+
+// The source includes overseas territories and islands; anchor on the largest ring,
+// rather than the first vertex (which can even be on the edge of the world map).
+const mapAnchors=new Map(paths.map(([iso,path])=>{
+  let best={area:0,x:0,y:0};
+  for(const ring of path.split('M ').slice(1)){
+    const points=Array.from(ring.matchAll(/(-?[\d.]+),(-?[\d.]+)/g), match=>[Number(match[1]),Number(match[2])]);
+    let area=0, x=0, y=0;
+    for(let i=0;i<points.length;i++){
+      const [x1,y1]=points[i], [x2,y2]=points[(i+1)%points.length];
+      const cross=x1*y2-x2*y1;
+      area+=cross;
+      x+=(x1+x2)*cross;
+      y+=(y1+y2)*cross;
+    }
+    if(Math.abs(area)>best.area)best={area:Math.abs(area),x:x/(3*area),y:y/(3*area)};
+  }
+  return [iso.toLowerCase(),best] as const;
+}));
 
 export function MapGame({ locale, seed, difficulty, scope='all', onFinish }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
@@ -203,6 +234,21 @@ export function MapGame({ locale, seed, difficulty, scope='all', onFinish }: Run
   const [score,setScore] = useState(0);
   const round = rounds[index];
   if(!round)return <EmptyScope locale={locale}/>;
+  const markers: {iso:string;index:number;x:number;y:number;anchorX:number;anchorY:number}[]=[];
+  round.options.forEach((item,index)=>{
+    const anchor=mapAnchors.get(item.iso);
+    if(!anchor?.area)return;
+    const clampX=(x:number)=>Math.min(706,Math.max(14,x));
+    const clampY=(y:number)=>Math.min(298,Math.max(14,y));
+    let x=clampX(anchor.x), y=clampY(anchor.y);
+    // Offset crowded markers while keeping a line back to their territory.
+    for(let i=0;i<32&&markers.some(marker=>Math.hypot(marker.x-x,marker.y-y)<24);i++){
+      const radius=25+Math.floor(i/8)*12, angle=i*Math.PI/4;
+      x=clampX(anchor.x+radius*Math.cos(angle));
+      y=clampY(anchor.y+radius*Math.sin(angle));
+    }
+    markers.push({iso:item.iso,index,x,y,anchorX:anchor.x,anchorY:anchor.y});
+  });
   const correct = picked===round.country.iso;
   const choose = (iso: string) => {
     if (picked || !round.options.some((item)=>item.iso===iso)) return;
@@ -213,21 +259,31 @@ export function MapGame({ locale, seed, difficulty, scope='all', onFinish }: Run
     <span className="counter">{t('Round','Ronda')} {index+1} / {rounds.length}</span>
     <h2>{t('Find','Localiza')} {round.country.name[locale]}</h2>
     <svg className="map-svg" viewBox="0 0 720 312" role="img" aria-label={t('World map with candidate regions','Mapa mundial con regiones candidatas')}>
-      {paths.map(([iso,d])=>{const matching=round.options.some((country)=>country.iso===iso.toLowerCase());
-        return <path key={iso} d={d} fillRule="evenodd" onClick={()=>choose(iso.toLowerCase())}
-          className={matching ? 'selectable' : ''} style={picked&&iso.toLowerCase()===round.country.iso ? {fill:'#5be3a6'} : undefined}/>;})}
-      {round.options.map((item,i)=>{
-        const path=paths.find(([iso])=>iso.toLowerCase()===item.iso)?.[1]??'';
-        const [x,y]=path.slice(2).split(' ')[0].split(',').map(Number);
-        return Number.isFinite(x)&&Number.isFinite(y)? <g key={item.iso} onClick={()=>choose(item.iso)} style={{cursor:'pointer'}}>
-          <circle cx={x} cy={y} r="8" fill="#332168" stroke="#e2d7ff" strokeWidth="1"/>
-          <text x={x} y={y+3} fill="white" fontSize="9" textAnchor="middle">{'ABCD'[i]}</text>
-        </g> : null;
+      {paths.map(([iso,d])=>{
+        const code=iso.toLowerCase();
+        const matching=round.options.some(country=>country.iso===code);
+        const result=picked&&(code===round.country.iso?'#5be3a6':code===picked?'#fa8caa':undefined);
+        return <path key={iso} d={d} fillRule="evenodd" onClick={matching&&!picked?()=>choose(code):undefined}
+          className={matching&&!picked?'selectable':''} style={result?{fill:result}:matching?{fill:'#a489ff'}:undefined}/>;
+      })}
+      {markers.map(({iso,index:i,x,y,anchorX,anchorY})=>{
+        const color=picked?(iso===round.country.iso?'#106241':iso===picked?'#8a2547':'#332168'):'#332168';
+        return <g key={iso} onClick={picked?undefined:()=>choose(iso)} style={{cursor:picked?'default':'pointer'}}>
+          {Math.hypot(anchorX-x,anchorY-y)>10&&<line x1={anchorX} y1={anchorY} x2={x} y2={y} stroke="white" strokeWidth="1.5" pointerEvents="none"/>}
+          <circle cx={x} cy={y} r="15" fill="transparent"/>
+          <circle cx={x} cy={y} r="10" fill={color} stroke="white" strokeWidth="1.5"/>
+          <text x={x} y={y+4} fill="white" fontSize="12" fontWeight="bold" textAnchor="middle">{'ABCD'[i]}</text>
+        </g>;
       })}
     </svg>
-    <div className="row">{round.options.map((item,i)=><button key={item.iso} className="btn secondary" type="button" disabled={Boolean(picked)}
-      onClick={()=>choose(item.iso)}>{'ABCD'[i]}</button>)}</div>
-    {picked && <><p role="status" className={correct?'success-text':'error-text'}>{correct?t('Correct','Correcto'):t('The highlighted country is the answer.','El país resaltado es la respuesta.')}</p>
+    <div className="row" role="group" aria-label={t('Map choices','Opciones del mapa')}>{round.options.map((item,i)=><button key={item.iso}
+      className={'btn secondary'+(picked&&item.iso===round.country.iso?' success-text':picked===item.iso?' error-text':'')}
+      type="button" disabled={Boolean(picked)} onClick={()=>choose(item.iso)}>{'ABCD'[i]}
+      {picked&&item.iso===round.country.iso&&<Check size={16} aria-hidden="true"/>}
+      {picked===item.iso&&!correct&&<X size={16} aria-hidden="true"/>}
+    </button>)}</div>
+    {picked && <><p role="status" className={correct?'success-text':'error-text'}>{correct?t('Correct','Correcto'):
+      t('Correct answer: ','Respuesta correcta: ')+ 'ABCD'[round.options.findIndex(item=>item.iso===round.country.iso)]+' · '+round.country.name[locale]}</p>
       <div><button className="btn primary" type="button" onClick={()=>{
         if(index+1===rounds.length) onFinish(score);
         else {setIndex(index+1);setPicked(undefined);}

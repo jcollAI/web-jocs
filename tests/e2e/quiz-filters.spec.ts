@@ -8,13 +8,13 @@ test('football practice offers five leagues, aggregate options and league-specif
     expect.arrayContaining(['all','top-five','england','spain','italy','germany','france']));
   await league.selectOption('germany');
   await page.getByRole('button',{name:'Start game',exact:true}).click();
-  await expect(page.getByRole('combobox',{name:'Footballer',exact:true})).toBeVisible();
-  const names=await page.locator('#radar-player-names option').evaluateAll(options=>options.map(o=>(o as HTMLOptionElement).value));
-  expect(names).toContain('Robert Lewandowski');
-  expect(names).not.toContain('Lionel Messi');
-  await page.getByRole('combobox',{name:'Footballer',exact:true}).fill('Lionel Messi');
+  const input=page.getByRole('textbox',{name:'Footballer',exact:true});
+  await input.fill('Lewandowski');
+  await expect(page.getByRole('button',{name:'Choose Robert Lewandowski'})).toBeVisible();
+  await input.fill('Lionel Messi');
+  await expect(page.getByRole('group',{name:'Matching players'})).toHaveCount(0);
   await page.getByRole('button',{name:'Compare player',exact:true}).click();
-  await expect(page.getByText('Choose a player from the available list.')).toBeVisible();
+  await expect(page.getByText('Player not found. Type at least two letters for suggestions.')).toBeVisible();
 });
 
 test('non-football filters work at 320px and are absent from fixed dailies',async({browser,baseURL})=>{

@@ -433,3 +433,53 @@ button.rank-cell:focus-visible{outline:2px solid #a68dff;outline-offset:1px;z-in
 .rank-orb-target,.rank-orb-player{position:absolute;display:block;transform:translateX(-50%);border-radius:999px}
 .rank-orb-target{height:5px;width:13%;background:#76e5ba;bottom:22%}
 .rank-orb-player{height:16px;width:16px;background:#d3afff;bottom:26%;left:35%}
+
+/* Game shelf and play page: picture, objective and controls stay distinct. */
+.game-card .game-caption{padding-block:11px 12px}
+.game-caption-description{margin:1px 0 0;color:var(--muted);font-size:.76rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.game-card .card-play{opacity:1;transform:none}
+.game-card .game-art img{object-position:center}
+.game-category-kicker:first-child{color:var(--violet);margin:0 0 6px;font-size:.73rem;font-weight:780;letter-spacing:.1em;text-transform:uppercase}
+.game-header-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.game-cover.game-setup{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);align-items:stretch;color:#f8f4ff;background:#171427;border-color:#39334e}
+.game-cover.game-setup::after{display:none}
+.game-setup-art{position:relative;grid-column:2;grid-row:1;min-width:0;min-height:290px;overflow:hidden;background:#1a203a}
+.game-setup-art img{object-fit:cover;object-position:center}
+.game-setup .game-cover-content{max-width:none;grid-column:1;grid-row:1;align-content:center;gap:12px;padding:clamp(20px,4.2vw,42px)}
+.game-setup h2{font-size:clamp(29px,3.8vw,52px)}
+.game-setup .game-start-actions{display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+.game-setup .game-start-actions .field{display:grid;gap:4px;margin:0;max-width:100%;min-width:0}
+.game-setup .game-start-actions select{width:100%;max-width:100%;min-width:0}
+.game-setup .game-start-actions .primary{padding-inline:19px}
+.game-mode-nav{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
+.game-mode-nav a{min-height:36px;display:inline-flex;align-items:center;gap:5px}
+.game-setup #scope-help{color:#d8d2eb;max-width:50ch}
+.game-guide{margin:18px 0;background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:clamp(16px,3vw,26px);display:grid;gap:16px;scroll-margin-top:83px}
+.guide-head{display:flex;gap:10px;align-items:flex-start}
+.guide-head p{margin:5px 0 0;color:var(--muted);line-height:1.45}
+.guide-symbol{display:grid;place-items:center;flex:0 0 39px;height:39px;border-radius:10px;color:var(--violet);background:var(--raised)}
+.guide-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
+.guide-steps{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.guide-steps li{display:flex;gap:9px;align-items:flex-start;line-height:1.45;font-size:.9rem}
+.guide-steps li span{display:grid;place-items:center;flex:0 0 24px;height:24px;color:var(--violet);background:var(--raised);border-radius:999px;font-weight:750;font-size:.72rem}
+.guide-steps p,.guide-facts dd,.guide-tip p{margin:0}
+.guide-facts{margin:0;padding:12px 14px;display:grid;gap:10px;background:var(--raised);border-radius:12px}
+.guide-facts dt{display:flex;gap:7px;align-items:center;font-weight:740;font-size:.84rem;margin-bottom:3px}
+.guide-facts dd,.guide-tip,.guide-footer{line-height:1.4;font-size:.83rem;color:var(--muted)}
+.guide-tip{display:flex;gap:8px;align-items:flex-start;color:var(--text);border-left:2px solid var(--violet);padding:3px 0 3px 10px}
+.guide-tip svg,.guide-footer svg{flex:none;color:var(--violet)}
+.guide-footer{display:flex;gap:7px 16px;flex-wrap:wrap;justify-content:space-between}
+.guide-footer span{display:inline-flex;gap:6px;align-items:flex-start}
+.guide-footer a{color:var(--violet);text-decoration:underline;text-underline-offset:3px}
+.game-leaderboard[id]{scroll-margin-top:83px}
+@media (max-width:700px){
+  .game-cover.game-setup{grid-template-columns:minmax(0,1fr)}
+  .game-setup-art{grid-column:1;grid-row:1;min-height:0;height:clamp(128px,38vw,200px)}
+  .game-setup .game-cover-content{grid-column:1;grid-row:2}
+  .guide-layout{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:420px){
+  .game-setup .game-start-actions{display:grid;width:100%;grid-template-columns:minmax(0,1fr)}
+  .game-mode-nav{gap:4px 11px}
+  .game-header-actions .btn{font-size:.75rem}
+}

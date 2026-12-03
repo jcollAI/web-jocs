@@ -81,3 +81,9 @@ Els 19 motors addicionals validen els moviments contra un estat privat del servi
 Els quatre jocs de preguntes de clubs (rutes, pistes, radar i comparació) permeten triar una lliga, les cinc grans o totes les lligues representades al catàleg. El filtre usa la trajectòria sènior, no la nacionalitat. Les estadístiques mantenen la seva competició i el seu període originals. El Mundial té filtres propis per tema i període, perquè els partits de seleccions no són partits de lliga. La resta de quizzes filtren per continents, temàtiques, patrons o períodes segons el contingut real; si una selecció té menys preguntes, la ronda és més curta i no barreja preguntes d’una altra categoria.
 
 Els filtres només s’apliquen a la pràctica, no al repte diari ni a la classificació competitiva. `tests/unit/quiz-filter-integration.test.ts` comprova tots els filtres oferts, els dos jugadors de cada comparació i que el repte diari no canvia. `tests/e2e/quiz-filters.spec.ts` (geografia i Radar) verifica selecció i resultat al navegador.
+
+### Portades, guies i controls de cada joc
+
+Els 36 jocs tenen una portada WebP original amb motius del seu tauler o mecànica, i una guia en anglès i castellà amb objectiu, passos, controls, puntuació i consell. El joc té accés directe a la guia i a la classificació. Durant una partida es poden consultar els controls des de la pausa. Per aplicar les normes a la pràctica, comprova teclat i mòbil: quadrícula i torn del futbol, selecció al Radar, teclat i marcador al mapa i als quizzes, contacte amb les fitxes als jocs de paraules, moviment de Sudoku/puzle i controls tàctils de l’arcade.
+
+`tests/unit/game-guides.test.ts` comprova la cobertura de 36 guies i portades diferents; les noves proves de navegador recorren controls al mòbil i amb teclat. Les millores d'interacció no han de canviar la puntuació del servidor, les dades ni les rotacions diàries.

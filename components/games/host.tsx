@@ -5,10 +5,11 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { CalendarDays, Clipboard, Download, Pause, Play, RotateCcw, Send, Trophy, X } from 'lucide-react';
+import { CalendarDays, CircleHelp, Clipboard, Download, Pause, Play, RotateCcw, Send, Trophy, X } from 'lucide-react';
 import { challenges, gameCover, gamePath, type Engine, type Game } from '@/lib/catalog';
 import { pagePath, say, type Locale } from '@/lib/i18n';
 import { dayNumber, utcDate } from '@/lib/games/random';
+import { gameGuide } from '@/lib/games/guides';
 import { quizScopeOptions } from '@/lib/games/quiz-topic-scope';
 import { footballScopeLabels,footballScopeDescription } from '@/lib/games/quiz-football-scope';
 import { finishGameActivity,startGameActivity } from '@/lib/games/activity-client';
@@ -70,6 +71,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
     ?? (before.length ? Math.max(...before.map((entry)=>entry.score)) : undefined);
   const Engine=engines[game.engine];
   const gameLink=gamePath(locale,game);
+  const guide=gameGuide(game.id);
 
   function start(){
     const day=daily?utcDate():undefined;
@@ -123,12 +125,12 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
     }
   }
 
-  if(!session)return <section className="game-stage game-cover" aria-label={t('Game setup','Preparación de la partida')}>
-    <Image src={gameCover(game)} alt="" fill sizes="90vw"/>
+  if(!session)return <section className="game-stage game-cover game-setup" aria-label={t('Game setup','Preparación de la partida')}>
+    <div className="game-setup-art"><Image src={gameCover(game)} alt="" fill sizes="(max-width: 700px) 92vw, 48vw" fetchPriority="high"/></div>
     <div className="game-cover-content">
-      {daily&&<span className="hero-label"><CalendarDays size={15}/> {t('Daily challenge','Reto diario')}</span>}
+      <span className="hero-label">{daily?<><CalendarDays size={15} aria-hidden="true"/> {t('Daily challenge','Reto diario')}</>:t('Practice','Práctica')}</span>
       <h2>{daily?t('Play today’s challenge','Juega el reto de hoy'):endless?t('Endless mode','Modo infinito'):t('Ready to play?','¿Todo listo?')}</h2>
-      <p>{game.rules[locale]}</p>
+      <p>{guide.objective[locale]}</p>
       {state.signedIn&&<p>{t('Completed sessions count toward public participation under your alias.',
         'Tus partidas completadas cuentan en la clasificación de participación con tu alias.')}</p>}
       <div className="row game-start-actions">
@@ -142,9 +144,12 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
         <button className="btn primary" type="button" onClick={start}><Play size={16} fill="currentColor"/>{t('Start game','Empezar partida')}</button>
       </div>
       {footballScope&&!daily&&filter!=='all'&&<small id="scope-help">{footballScopeDescription[locale]}</small>}
-      {game.id==='football-journey'&&!daily&&<Link href={gameLink+(endless?'':'?mode=endless')} className="text-link">
-        {endless?t('Play a short run','Jugar una partida corta'):t('Play endless mode','Jugar en modo infinito')}</Link>}
-      {dailyAvailable&&<Link href={gameLink+(daily?'':'?mode=daily')} className="text-link">{daily?t('Practice instead','Jugar en práctica'):t('Play daily mode','Jugar el reto diario')}</Link>}
+      <nav className="game-mode-nav" aria-label={t('Game modes','Modos de juego')}>
+        {!daily&&<a href="#competitive" className="text-link"><Trophy size={16} aria-hidden="true"/>{t('Competitive ranking','Clasificación competitiva')}</a>}
+        {game.id==='football-journey'&&!daily&&<Link href={gameLink+(endless?'':'?mode=endless')} className="text-link">
+          {endless?t('Play a short run','Jugar una partida corta'):t('Play endless mode','Jugar en modo infinito')}</Link>}
+        {dailyAvailable&&<Link href={gameLink+(daily?'':'?mode=daily')} className="text-link">{daily?t('Practice instead','Jugar en práctica'):t('Play daily mode','Jugar el reto diario')}</Link>}
+      </nav>
     </div>
   </section>;
 
@@ -153,6 +158,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
       <strong>{session.day ? t('Daily','Diario')+' · '+session.day : session.endless ? t('Endless','Infinito') : t('Practice','Práctica')}{session.scope&&session.scope!=='all'&&scopeOption?' · '+scopeOption.label[locale]:''}</strong>
       <div className="row stage-actions">
         {!outcome&&<button ref={pauseButton} className="btn secondary" type="button" aria-expanded={paused} aria-controls={paused?"game-pause":undefined} onClick={togglePause}>{paused?<Play size={15}/>:<Pause size={15}/>} {paused?t('Resume','Reanudar'):t('Pause','Pausar')}</button>}
+        {!outcome&&!paused&&<button className="icon-btn" type="button" aria-label={t('Review controls','Consultar controles')} onClick={togglePause}><CircleHelp size={17} aria-hidden="true"/></button>}
         <button className="btn secondary" type="button" onClick={start}><RotateCcw size={15}/>{t('Restart','Reiniciar')}</button>
         <button className="icon-btn" type="button" aria-label={t('Exit game','Salir del juego')} onClick={()=>{startedSession.current=undefined;setSession(undefined);setOutcome(undefined);}}><X size={16}/></button>
       </div>
@@ -184,7 +190,8 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
           <div className="pause-panel">
             <Pause size={23} aria-hidden="true"/>
             <h2 id="paused-title">{t('Game paused','Partida en pausa')}</h2>
-            <p>{t('Resume when you’re ready.','Reanuda cuando quieras.')}</p>
+            <p>{guide.controls[locale]}</p>
+            <p className="muted">{guide.score[locale]}</p>
             <button ref={(button)=>{button?.focus({preventScroll:true});}} className="btn primary" type="button" onClick={togglePause}>
               <Play size={17} aria-hidden="true"/>{t('Resume game','Reanudar partida')}
             </button>

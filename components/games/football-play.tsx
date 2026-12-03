@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { clubs } from '@/lib/games/football';
 import { crossingBoard, playerMatches, playersFor, solveCrossing } from '@/lib/games/football-crossing';
 import { matchLineups, matchSolution, positionNames } from '@/lib/games/football-fixtures';
@@ -14,6 +14,25 @@ import type { RunProps } from './types';
 type Player = ReturnType<typeof playersFor>[number];
 const clubHeading=(code:keyof typeof clubs)=><span className="field-team" key={code}><ClubBadge name={clubs[code]}/><span>{clubs[code]}</span></span>;
 
+function moveSquareFocus(event:KeyboardEvent<HTMLButtonElement>,index:number,size:number){
+  const directions:Record<string,[number,number]>={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
+  const direction=Object.hasOwn(directions,event.key)?directions[event.key]:undefined;
+  if(!direction)return;
+  event.preventDefault();
+  const grid=event.currentTarget.closest('.football-grid');
+  let row=Math.floor(index/size)+direction[0];
+  let column=index%size+direction[1];
+  while(row>=0&&row<size&&column>=0&&column<size){
+    const target=grid?.querySelector<HTMLButtonElement>('[data-football-square="'+(row*size+column)+'"]');
+    if(target&&!target.disabled){target.focus();return;}
+    row+=direction[0];column+=direction[1];
+  }
+}
+
+function noticeClass(kind:'good'|'bad'|'neutral'){
+  return kind==='good'?'feedback success-text':kind==='bad'?'feedback error-text':'feedback';
+}
+
 export function FootballGrid({locale,seed,difficulty,onFinish}:RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
   const size=difficulty==='easy'?2:3;
@@ -24,10 +43,12 @@ export function FootballGrid({locale,seed,difficulty,onFinish}:RunProps) {
   const [revealed,setRevealed]=useState<number[]>([]);
   const [failed,setFailed]=useState(0);
   const [message,setMessage]=useState('');
+  const [notice,setNotice]=useState<'good'|'bad'|'neutral'>('neutral');
   const allowed=difficulty==='hard'?3:5;
   const allFilled=Object.keys(filled).length===cells.length;
   const canGuess=!allFilled&&failed<allowed;
-  const score=(Object.keys(filled).length-revealed.length)*100;
+  const solved=Object.keys(filled).length-revealed.length;
+  const score=solved*100;
 
   function record(player:Player,reveal:boolean) {
     const next={...filled,[cell]:player};
@@ -36,9 +57,12 @@ export function FootballGrid({locale,seed,difficulty,onFinish}:RunProps) {
     if(reveal)setRevealed([...revealed,cell]);
     const open=cells.findIndex((_,index)=>!next[index]);
     if(open>=0)setCell(open);
-    setMessage(reveal?t('Solution revealed: ','Solución revelada: ')+player.name:t('Correct.','Correcto.'));
+    setNotice(reveal?'neutral':'good');
+    setMessage((reveal?t('Revealed (no points): ','Revelado (sin puntos): '):t('Correct (+100): ','Correcto (+100): '))+player.name);
   }
   function submit() {
+    if(!canGuess||!value.trim()||filled[cell])return;
+    setNotice('bad');
     const player=playersFor(cells[cell]).find((candidate)=>playerMatches(candidate,value));
     if(player&&Object.values(filled).some((entry)=>entry.name===player.name)){
       setMessage(t('That player is already in the grid.','Ese jugador ya está en la cuadrícula.'));
@@ -48,24 +72,26 @@ export function FootballGrid({locale,seed,difficulty,onFinish}:RunProps) {
     else if(player)setMessage(t('That player fits, but would leave another square without a solution.','Ese jugador encaja, pero dejaría otra casilla sin solución.'));
     else{
       setFailed(failed+1);
-      setMessage(t('No match for both clubs in this player bank.','No hay coincidencia con ambos clubes en este banco.'));
+      setMessage(failed+1>=allowed?t('No errors left. View your results or reveal a square.','Sin fallos disponibles. Mira tus resultados o revela una casilla.'):
+        t('That player does not match both clubs in this game.','Ese jugador no coincide con los dos clubes en este juego.'));
     }
   }
   return <div className="exercise">
     <h2>{t('Find the links','Encuentra los cruces')}</h2>
-    <small className="counter">{t('Errors remaining','Fallos restantes')} {Math.max(0,allowed-failed)}</small>
-    <div className="football-grid" style={{gridTemplateColumns:'repeat('+(size+1)+',minmax(0,1fr))'}}>
+    <span className="counter">{t('Solved','Resueltas')} {solved} / {cells.length} · {score} pts · {t('Errors left','Fallos restantes')} {Math.max(0,allowed-failed)}</span>
+    <div className="football-grid" role="group" aria-label={t('Club crossing grid','Cuadrícula de cruces')} style={{gridTemplateColumns:'repeat('+(size+1)+',minmax(0,1fr))'}}>
       <span/>{cols.map(clubHeading)}
       {rows.flatMap((club,r)=>[clubHeading(club),...cols.map((col,c)=>{
         const index=r*size+c;
         return <button key={club+col} type="button" className={'option '+(filled[index]?(revealed.includes(index)?'revealed':'right'):cell===index?'selected':'')}
           aria-pressed={cell===index} aria-label={clubs[club]+' × '+clubs[col]+(filled[index]?' · '+filled[index].name:'')}
-          disabled={Boolean(filled[index])} onClick={()=>{setCell(index);setValue('');}}>{filled[index]?.name??'+'}</button>;
+          data-football-square={index} onKeyDown={(event)=>moveSquareFocus(event,index,size)}
+          disabled={Boolean(filled[index])} onClick={()=>{setCell(index);setValue('');setMessage('');}}>{filled[index]?.name??'+'}</button>;
       })])}
     </div>
     {canGuess&&<form className="form-stack" onSubmit={(event)=>{event.preventDefault();submit();}}>
       <label className="field">{clubs[cells[cell][0]]} × {clubs[cells[cell][1]]}
-        <input value={value} maxLength={80} autoComplete="off" onChange={(event)=>setValue(event.target.value)}/>
+        <input value={value} maxLength={80} placeholder={t('Player name','Nombre del jugador')} autoComplete="off" onChange={(event)=>setValue(event.target.value)}/>
       </label>
       <button className="btn primary" type="submit" disabled={!value.trim()}>{t('Check player','Comprobar jugador')}</button>
     </form>}
@@ -74,9 +100,9 @@ export function FootballGrid({locale,seed,difficulty,onFinish}:RunProps) {
         const player=solveCrossing(cells,filled)?.[cell];
         if(player)record(player,true);
       }}>{t('Reveal this square','Revelar esta casilla')}</button>}
-      <button className="btn secondary" type="button" onClick={()=>onFinish(score)}>{allFilled||!canGuess?t('See results','Ver resultados'):t('End run','Terminar partida')}</button>
+      <button className={allFilled||!canGuess?"btn primary":"btn secondary"} type="button" onClick={()=>onFinish(score)}>{allFilled||!canGuess?t('See results','Ver resultados'):t('End run','Terminar partida')}</button>
     </div>
-    <p role="status">{message}</p>
+    <p role="status" className={noticeClass(notice)}>{message}</p>
   </div>;
 }
 
@@ -85,9 +111,11 @@ export function StartingLineup({locale,seed,onFinish}:RunProps) {
   const [fixture,setFixture]=useState(seed%matchLineups.length);
   const [filled,setFilled]=useState<Record<number,string>>({});
   const [found,setFound]=useState(0);
+  const [revealed,setRevealed]=useState<number[]>([]);
   const [cell,setCell]=useState(0);
   const [value,setValue]=useState('');
   const [message,setMessage]=useState('');
+  const [notice,setNotice]=useState<'good'|'bad'|'neutral'>('neutral');
   const match=matchLineups[fixture];
   const used=new Set(Object.values(filled));
   const complete=used.size===11;
@@ -95,10 +123,12 @@ export function StartingLineup({locale,seed,onFinish}:RunProps) {
   function record(name:string,reveal:boolean) {
     const next={...filled,[cell]:name};
     setFilled(next);
-    if(!reveal)setFound(found+1);
+    if(reveal)setRevealed([...revealed,cell]);
+    else setFound(found+1);
     const open=match.slots.findIndex((_,index)=>!next[index]);
     if(open>=0)setCell(open);
-    setMessage(reveal?t('Revealed: ','Revelado: ')+name:t('Correct: ','Correcto: ')+name);
+    setNotice(reveal?'neutral':'good');
+    setMessage((reveal?t('Revealed (no points): ','Revelado (sin puntos): '):t('Correct (+100): ','Correcto (+100): '))+name);
     setValue('');
   }
   return <div className="exercise">
@@ -109,19 +139,20 @@ export function StartingLineup({locale,seed,onFinish}:RunProps) {
       </select>
     </label>
     <p>{match.team[locale]} · {match.competition[locale]} · {match.season} · {fmt.format(new Date(match.date))}</p>
-    <span className="counter">{used.size} / 11 · {found*100} pts</span>
-    <div className="lineup-board">
-      {match.slots.map(({position},index)=><button key={index} type="button" className={'option'+(filled[index]?' right':cell===index?' selected':'')}
-        aria-pressed={cell===index} disabled={Boolean(filled[index])} onClick={()=>{setCell(index);setValue('');}}>
+    <span className="counter">{t('Filled','Completadas')} {used.size} / 11 · {t('Correct guesses','Aciertos')} {found} · {found*100} pts</span>
+    <div className="lineup-board" role="group" aria-label={t('Starting lineup positions','Posiciones del once titular')}>
+      {match.slots.map(({position},index)=><button key={index} type="button" className={'option'+(filled[index]?(revealed.includes(index)?' revealed':' right'):cell===index?' selected':'')}
+        aria-pressed={cell===index} disabled={Boolean(filled[index])} onClick={()=>{setCell(index);setValue('');setMessage('');}}>
         <span>{positionNames[position][locale]} {match.slots.filter((slot)=>slot.position===position).length>1?match.slots.slice(0,index+1).filter((slot)=>slot.position===position).length:''}</span>
         {filled[index]&&<strong>{filled[index]}</strong>}
+        {revealed.includes(index)&&<small>{t('Revealed','Revelado')}</small>}
       </button>)}
     </div>
     {!complete&&<form className="form-stack" onSubmit={(event)=>{
       event.preventDefault();
       const player=matchSolution(match,cell,value,used);
       if(player)record(player.name,false);
-      else setMessage(t('That player does not fit this position or has already been used.','Ese jugador no ocupa esta posición o ya está en el once.'));
+      else{setNotice('bad');setMessage(t('That player does not fit this position or has already been used.','Ese jugador no ocupa esta posición o ya está en el once.'));}
     }}>
       <label className="field">{t('Player for','Jugador para')} {positionNames[match.slots[cell].position][locale]}
         <input autoComplete="off" value={value} maxLength={75} onChange={(event)=>setValue(event.target.value)}/>
@@ -132,8 +163,8 @@ export function StartingLineup({locale,seed,onFinish}:RunProps) {
           if(player)record(player.name,true);
         }}>{t('Reveal position','Revelar posición')}</button></div>
     </form>}
-    <p role="status">{message}</p>
-    <div className="row"><button className="btn secondary" type="button" onClick={()=>onFinish(found*100)}>{complete?t('See results','Ver resultados'):t('End run','Terminar partida')}</button>
+    <p role="status" className={noticeClass(notice)}>{message}</p>
+    <div className="row"><button className={complete?"btn primary":"btn secondary"} type="button" onClick={()=>onFinish(found*100)}>{complete?t('See results','Ver resultados'):t('End run','Terminar partida')}</button>
       <a className="text-link" href={match.source} target="_blank" rel="noreferrer">{t('Match source','Fuente del partido')}</a></div>
   </div>;
 }
@@ -150,6 +181,7 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
   const [cell,setCell]=useState(0);
   const [value,setValue]=useState('');
   const [message,setMessage]=useState('');
+  const [notice,setNotice]=useState<'good'|'bad'|'neutral'>('neutral');
   const [clock,setClock]=useState(0);
   const [reserves,setReserves]=useState<[number,number]>([0,0]);
   const [startedAt,setStartedAt]=useState(0);
@@ -193,21 +225,24 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
 
   function turn(pass:boolean) {
     const playedAt=Date.now()-pauseOffset.current;
-    if(board[cell]||complete||(timed&&playedAt-startedAt>=reserves[side-1]))return;
+    if(paused||board[cell]||complete||(!pass&&!value.trim())||(timed&&playedAt-startedAt>=reserves[side-1]))return;
     const fixed:Record<number,Player>={};
     Object.entries(board).forEach(([i,tile])=>{if(tile.player)fixed[Number(i)]=tile.player;});
     const player=pass?undefined:playersFor(cells[cell],day!==undefined).find((p)=>playerMatches(p,value));
     if(player&&Object.values(fixed).some((p)=>p.name===player.name)){
+      setNotice('bad');
       setMessage(t('That player has already been used.','Ese jugador ya se ha usado.'));
       return;
     }
     const solution=player?solveCrossing(cells,{...fixed,[cell]:player},day!==undefined):solveCrossing(cells,fixed,day!==undefined);
     if(player&&!solution){
+      setNotice('bad');
       setMessage(t('That answer would leave another space without a solution.','Esa respuesta dejaría otra zona sin solución.'));
       return;
     }
     const next:Record<number,Tile>={...board,[cell]:player?{owner:side,player}:{owner:0}};
-    let note=player?t('Space claimed.','Zona tomada.'):t('Space blocked.','Zona bloqueada.');
+    let note=player?t('Space claimed: ','Zona tomada: ')+player.name+'.':pass?t('Turn passed. Space blocked.','Turno pasado. Zona bloqueada.'):
+      t('No match for both clubs. Space blocked.','No coincide con ambos clubes. Zona bloqueada.');
     if(!local&&solution){
       const open=cells.map((_,i)=>i).filter((i)=>!next[i]);
       if(open.length){
@@ -216,7 +251,7 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
           return score(index)>score(best)?index:best;
         });
         next[i]={owner:2,player:solution[i]};
-        note+=' '+t('Computer played ','El ordenador jugó a ')+solution[i].name+'.';
+        note+=' '+t('Computer claimed ','El ordenador tomó ')+clubs[cells[i][0]]+' × '+clubs[cells[i][1]]+' · '+solution[i].name+'.';
       }
     }
     if(timed){
@@ -229,6 +264,7 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
     setBoard(next);
     const open=cells.findIndex((_,i)=>!next[i]);
     if(open>=0)setCell(open);
+    setNotice(player?'good':pass?'neutral':'bad');
     setMessage(note);
     setValue('');
     if(local)setSide(side===1?2:1);
@@ -251,28 +287,32 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
         </select>
       </label>}
     </div>}
-    <span className="counter">{sideName(1)} {scores[0]} · {sideName(2)} {scores[1]}</span>
+    <div className="row">
+      <span className="counter">{sideName(1)} {scores[0]} · {sideName(2)} {scores[1]}</span>
+      {!complete&&<strong className="tag" aria-live="polite">{t('Turn','Turno')}: {sideName(side)}</strong>}
+    </div>
     {timed&&<div className="row" role="group" aria-label={t('Match clocks','Relojes de la partida')}>
       {([1,2] as const).map((owner)=><span className="counter" key={owner}>{sideName(owner)} · {timeLeft(owner)} s</span>)}
     </div>}
-    <div className="football-grid territory-grid" style={{gridTemplateColumns:'repeat('+(size+1)+',minmax(0,1fr))'}}>
+    <div className="football-grid territory-grid" role="group" aria-label={t('Football territory board','Tablero de zonas de fútbol')} style={{gridTemplateColumns:'repeat('+(size+1)+',minmax(0,1fr))'}}>
       <span/>{cols.map(clubHeading)}
       {rows.flatMap((club,r)=>[clubHeading(club),...cols.map((col,c)=>{
         const index=r*size+c,tile=board[index];
         return <button type="button" key={club+col} className={'option '+(tile?'territory-'+tile.owner:cell===index?'selected':'')}
           aria-label={clubs[club]+' × '+clubs[col]+(tile?.player?' · '+sideName(tile.owner as Side)+' · '+tile.player.name:'')}
-          disabled={Boolean(tile)||complete} aria-pressed={cell===index} onClick={()=>{setCell(index);setValue('');}}>
+          data-football-square={index} onKeyDown={(event)=>moveSquareFocus(event,index,size)}
+          disabled={Boolean(tile)||complete} aria-pressed={cell===index} onClick={()=>{setCell(index);setValue('');setMessage('');}}>
           {tile?.player?tile.owner+' · '+tile.player.name:tile?t('Blocked','Bloqueada'):'+'}
         </button>;
       })])}
     </div>
-    {complete?<div className="row"><strong role="status">{report}</strong><button className="btn primary" onClick={()=>onFinish(scores[0]*100,report)}>{t('See results','Ver resultados')}</button></div>:
+    {complete?<div className="row"><strong role="status">{report}</strong><button className="btn primary" type="button" onClick={()=>onFinish(scores[0]*100,report)}>{t('See results','Ver resultados')}</button></div>:
       <form className="form-stack" onSubmit={(event)=>{event.preventDefault();turn(false);}}>
         <label className="field">{sideName(side)} · {clubs[cells[cell][0]]} × {clubs[cells[cell][1]]}<input value={value} maxLength={75} autoComplete="off" onChange={(event)=>setValue(event.target.value)}/></label>
         <div className="row"><button type="submit" className="btn primary" disabled={!value.trim()}>{t('Claim space','Tomar zona')}</button>
           <button type="button" className="btn secondary" onClick={()=>turn(true)}>{t('Pass and block','Pasar y bloquear')}</button></div>
       </form>}
-    <p role="status">{message}</p>
+    <p role="status" className={noticeClass(notice)}>{message}</p>
   </div>;
 }
 
@@ -281,23 +321,31 @@ export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish}:Ru
   const selectable=day===undefined?radarPlayersForScope(scope as FootballScope):radarPlayers;
   const target=day===undefined?selectable[Math.floor(random(seed)()*selectable.length)]:radarTarget(seed,day);
   const choices=selectable.map(({name})=>name).sort();
+  const suggestionsLabel=useId();
   const [history,setHistory]=useState<Array<{name:string;distance:ReturnType<typeof radarDistance>}>>([]);
   const [value,setValue]=useState('');
   const [hint,setHint]=useState(false);
   const [message,setMessage]=useState('');
+  const [notice,setNotice]=useState<'good'|'bad'|'neutral'>('neutral');
   const [gaveUp,setGaveUp]=useState(false);
   const limit=difficulty==='easy'?12:difficulty==='hard'?6:9;
   const solved=history.some((entry)=>entry.distance.exact);
   const done=solved||history.length===limit||gaveUp;
+  const normalized=normalize(value);
+  const suggestions=normalized.length>=2?selectable.filter((p)=>!history.some(({name})=>name===p.name)&&
+    normalize(p.name)!==normalized&&[p.name,...p.aliases].some((name)=>normalize(name).includes(normalized))).slice(0,4):[];
   if(!target)return <p className="exercise" role="status">{t('No players match this league.','No hay jugadores para esta liga.')}</p>;
 
-  function submit() {
-    const key=normalize(value);
-    const player=day===undefined?selectable.find(p=>[p.name,...p.aliases].some(name=>normalize(name)===key)):radarGuess(value);
-    if(!player||!choices.includes(player.name)){setMessage(t('Choose a player from the available list.','Elige un jugador de la lista disponible.'));return;}
-    if(history.some(({name})=>name===player.name)){setMessage(t('You have already tried that player.','Ya has probado con ese jugador.'));return;}
-    setHistory([...history,{name:player.name,distance:radarDistance(target,player)}]);
-    setMessage('');
+  function submit(answer=value) {
+    if(done||!answer.trim())return;
+    const key=normalize(answer);
+    const player=day===undefined?selectable.find(p=>[p.name,...p.aliases].some(name=>normalize(name)===key)):radarGuess(answer);
+    if(!player||!choices.includes(player.name)){setNotice('bad');setMessage(t('Player not found. Type at least two letters for suggestions.','No se encontró al jugador. Escribe al menos dos letras para ver sugerencias.'));return;}
+    if(history.some(({name})=>name===player.name)){setNotice('bad');setMessage(t('You have already tried that player.','Ya has probado con ese jugador.'));return;}
+    const distance=radarDistance(target,player);
+    setHistory([...history,{name:player.name,distance}]);
+    setNotice(distance.exact?'good':'neutral');
+    setMessage(player.name+' · '+(distance.exact?t('Mystery player found','Futbolista encontrado'):distance.score+'% '+t('similarity','de similitud')));
     setValue('');
   }
   return <div className="exercise">
@@ -306,20 +354,24 @@ export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish}:Ru
     {hint&&<p>{t('Hint · position','Pista · posición')} <strong>{target.roleName[locale]}</strong></p>}
     {!done&&<form className="form-stack" onSubmit={(event)=>{event.preventDefault();submit();}}>
       <label className="field">{t('Footballer','Futbolista')}
-        <input value={value} maxLength={85} list="radar-player-names" autoComplete="off" onChange={(event)=>setValue(event.target.value)}/>
+        <input value={value} maxLength={85} placeholder={t('Type a name to show suggestions','Escribe un nombre para ver sugerencias')} autoComplete="off" onChange={(event)=>setValue(event.target.value)}/>
       </label>
-      <datalist id="radar-player-names">{choices.map((name)=><option value={name} key={name}/>)}</datalist>
+      {suggestions.length>0&&<div role="group" aria-labelledby={suggestionsLabel}>
+        <small id={suggestionsLabel}>{t('Matching players','Jugadores coincidentes')}</small>
+        <div className="row">{suggestions.map(({name})=><button type="button" className="btn secondary" key={name}
+          aria-label={t('Choose ','Elegir ')+name} onClick={()=>submit(name)}>{name}</button>)}</div>
+      </div>}
       <div className="row"><button className="btn primary" type="submit" disabled={!value.trim()}>{t('Compare player','Comparar jugador')}</button>
         {!hint&&<button className="btn secondary" type="button" onClick={()=>setHint(true)}>{t('Position hint','Pista de posición')}</button>}
         <button className="btn secondary" type="button" onClick={()=>setGaveUp(true)}>{t('Give up','Rendirse')}</button></div>
     </form>}
-    <p role="status">{message}</p>
+    <p role="status" className={noticeClass(notice)}>{message}</p>
     <ol className="radar-results" aria-label={t('Your guesses','Tus intentos')}>{[...history].reverse().map(({name,distance})=><li key={name}>
       <div className="row"><strong>{name}</strong><span className="counter">{distance.score}%</span></div>
       <progress max={100} value={distance.score} aria-label={t('Similarity','Similitud')}/>
       <small>{distance.nation?t('Same national team','Misma selección'):t('Different national team','Selección distinta')} · {distance.role?t('Same position group','Mismo grupo de posición'):t('Different position group','Grupo de posición distinto')} · {t('Clubs in common','Clubes en común')} {distance.shared.length}</small>
     </li>)}</ol>
-    {done&&<div className="row"><strong>{target.name}</strong><button className="btn primary" type="button"
+    {done&&<div className="row"><strong>{solved?t('Found: ','Encontrado: '):t('The player was ','El futbolista era ')}{target.name}</strong><button className="btn primary" type="button"
       onClick={()=>onFinish(solved?Math.max(100,(limit-history.length+1)*100-(hint?50:0)):0)}>{t('See results','Ver resultados')}</button></div>}
   </div>;
 }

@@ -26,7 +26,8 @@ for(const game of games){
     const {engine}=game;
     if(headings[engine])await expect(stage.locator('.exercise h2')).toContainText(headings[engine]);
     if(engine==='quiz'||engine==='map'){
-      await stage.locator(engine==='quiz'?'.option':'button').filter({visible:true}).nth(engine==='quiz'?0:3).click();
+      if(engine==='quiz')await stage.locator('.option').first().click();
+      else await stage.getByRole('group',{name:'Map choices'}).getByRole('button',{name:'A',exact:true}).click();
       await expect(stage.getByRole('button',{name:'Next round'})).toBeVisible();
     }
     if(engine==='written'){

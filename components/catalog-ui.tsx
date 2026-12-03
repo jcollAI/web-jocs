@@ -28,11 +28,12 @@ export function GameCard({ locale, game }: { locale: Locale; game: Game }) {
     <Link href={gamePath(locale, game)}>
       <div className={'game-art art-' + game.art}>
         <Image src={gameCover(game)} alt="" fill sizes="(max-width: 480px) 45vw, (max-width: 940px) 26vw, 17vw" />
-        <span className="card-play"><Play size={16} fill="currentColor"/></span>
+        <span className="card-play" aria-hidden="true"><Play size={16} fill="currentColor"/></span>
       </div>
       <div className="game-caption">
         <h3>{game.title[locale]}</h3>
         <span><Icon size={13} aria-hidden="true" />{categories[game.category].title[locale]}</span>
+        <p className="game-caption-description">{game.description[locale]}</p>
       </div>
     </Link>
     <Favorite locale={locale} game={game}/>
