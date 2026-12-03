@@ -71,8 +71,9 @@ test('two Neon accounts rank automatically in distinct games and under anonymous
         body:JSON.stringify({name:'Kivorra fixture',email:actor.email,password:actor.password,callbackURL:base+'/en/account'}),
       });
       expect(response.status).toBe(200);
-      const [registered]=await sql`update neon_auth."user" set "emailVerified"=true where email=${actor.email} returning id`;
+      const [registered]=await sql`select id,"emailVerified" from neon_auth."user" where email=${actor.email}`;
       expect(registered?.id).toBeTruthy();
+      expect(registered.emailVerified).toBe(false);
       await pages[i].goto('/en/account');
       await pages[i].getByLabel('Email',{exact:true}).fill(actor.email);
       await pages[i].getByLabel('Password',{exact:true}).fill(actor.password);
@@ -96,7 +97,8 @@ test('two Neon accounts rank automatically in distinct games and under anonymous
     // Without steering, the snake eventually hits the wall and ends by itself.
     await expect(arcade.getByRole('heading',{name:'Run complete'})).toBeVisible();
     expect((await finished).status()).toBe(200);
-    const board=arcade.getByRole('region',{name:'Game leaderboard'});
+    await arcade.getByText('Participation leaderboard',{exact:true}).click();
+    const board=arcade.locator('details').filter({hasText:'Participation leaderboard'});
     const participant=board.getByRole('listitem').filter({hasText:aliases[0]});
     await expect(participant).toContainText('Recorded games');
     await expect(participant).not.toContainText('Correct answers');

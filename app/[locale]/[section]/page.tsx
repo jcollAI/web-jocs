@@ -111,7 +111,7 @@ export default async function SectionPage({params,searchParams}:Props){
     const mode=str(query.mode);
     const resetToken=str(query.token);
     if(!identity||mode==='reset'){
-      const shown=mode==='signup'||mode==='forgot'||mode==='verify'||mode==='reset'&&resetToken?mode:'signin';
+      const shown=mode==='signup'||mode==='forgot'||mode==='reset'&&resetToken?mode:'signin';
       return <>{intro(t('An account is optional for practice games.','La cuenta es opcional para los juegos de práctica.'))}
         {(mode==='invalid-link'||(mode==='reset'&&!resetToken))&&<p role="status" className="error-text">{t('This email link could not be verified. Request a fresh link.','No se pudo verificar el enlace. Solicita uno nuevo.')}</p>}
         {mode==='reset-success'&&<p role="status">{t('Password updated. Sign in with your new password.','Contraseña actualizada. Inicia sesión con la nueva contraseña.')}</p>}

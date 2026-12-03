@@ -414,3 +414,22 @@ svg { flex-shrink: 0; }
 .game-ranking-pagination { margin: 10px 0 15px; }
 .game-ranking-pagination .btn { min-height: 44px; }
 .game-ranking-pagination span { color: var(--muted); font-size: .82rem; }
+
+.rank-arena{display:grid;gap:.7rem;outline-offset:3px;margin:12px 0 16px}
+.rank-arena h3,.rank-arena p{margin:0}
+.rank-details{white-space:pre-line}
+.rank-grid{display:grid;grid-template-columns:repeat(var(--rank-columns,4),minmax(0,1fr));gap:2px;width:min(100%,520px)}
+.rank-cell{display:grid;place-items:center;min-width:0;min-height:31px;aspect-ratio:1;overflow:hidden;padding:0;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 21%,transparent);border-radius:5px;background-color:color-mix(in srgb,currentColor 6%,transparent);background-size:cover;color:inherit;font:inherit;font-size:clamp(.65rem,2.1vw,.94rem);overflow-wrap:anywhere;text-align:center}
+button.rank-cell{cursor:pointer;touch-action:manipulation}
+button.rank-cell:focus-visible{outline:2px solid #a68dff;outline-offset:1px;z-index:1}
+.rank-tone-active,.rank-tone-accent{background-color:#392177!important;color:#fff!important}
+.rank-tone-good{background-color:#145037!important;color:#fff!important}
+.rank-tone-bad{background-color:#762735!important;color:#fff!important}
+.rank-tone-muted{opacity:.55}
+.rank-input{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end}
+.rank-input .field{flex:1;min-width:min(100%,150px)}
+.rank-actions{flex-wrap:wrap}
+.rank-orb-track{position:relative;min-height:100px;border-radius:8px;overflow:hidden;background:#241848}
+.rank-orb-target,.rank-orb-player{position:absolute;display:block;transform:translateX(-50%);border-radius:999px}
+.rank-orb-target{height:5px;width:13%;background:#76e5ba;bottom:22%}
+.rank-orb-player{height:16px;width:16px;background:#d3afff;bottom:26%;left:35%}

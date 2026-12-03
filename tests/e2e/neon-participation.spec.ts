@@ -17,7 +17,8 @@ test('a normal arcade finish registers participation without a profile or opt-in
     const signup=await fetch(base+'/api/auth/sign-up/email',{method:'POST',headers,
       body:JSON.stringify({name:'Kivorra fixture',email,password,callbackURL:base+'/en/account'})});
     expect(signup.status).toBe(200);
-    const [user]=await sql`update neon_auth."user" set "emailVerified"=true where email=${email} returning id`;
+    const [user]=await sql`select id,"emailVerified" from neon_auth."user" where email=${email}`;
+    expect(user?.emailVerified).toBe(false);
     const [identity]=await sql`select public.player_public_alias(${user.id}::uuid) as alias`;
     const signed=await page.request.post('/api/auth/sign-in/email',{headers,
       data:{email,password,callbackURL:base+'/en/account'}});
@@ -31,7 +32,8 @@ test('a normal arcade finish registers participation without a profile or opt-in
     expect((await started).status()).toBe(200);
     await expect(page.getByRole('heading',{name:'Run complete'})).toBeVisible();
     expect((await finished).status()).toBe(200);
-    const row=page.getByRole('region',{name:'Game leaderboard'}).getByRole('listitem').filter({hasText:identity.alias});
+    await page.getByText('Participation leaderboard',{exact:true}).click();
+    const row=page.getByRole('listitem').filter({hasText:identity.alias});
     await expect(row).toContainText('Recorded games');
     const response=await fetch(base+'/api/game-activity?game=snake');
     const activity=await response.json();

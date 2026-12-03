@@ -9,7 +9,7 @@ Proves executades el 29 de novembre de 2026 sobre Linux amb Node 24, Chromium i 
 | Proves de lògica i integració PostgreSQL | 15 passades. Inclouen una mostra de 120 sudokus amb solució única, validació del catàleg, rotació UTC, paraules, mecàniques d'arcade, RLS i canònics recíprocs. |
 | Playwright en Chromium | 39 passades en la comprovació completa. Inclou els 30 jocs, un repte diari complet, el mode infinit de futbol, favorits, llengua, preferències, compartició i Snake offline. |
 | Navegació mòbil i accessibilitat | Viewport i controls tàctils emulats a Playwright i revisió visual ràpida en mode fosc. Axe sense incidències als criteris comprovats a la portada d'escriptori. |
-| Comptes i moderació | Playwright contra un projecte Neon descartable amb Managed Better Auth. Els comptes de prova tenen domini reservat i només es confirmen via SQL en aquella branca. La recepció real dels correus es prova per separat. |
+| Comptes i moderació | Playwright contra un projecte Neon descartable amb Managed Better Auth. Els comptes de prova tenen domini reservat i inicien sessió sense confirmar el correu, igual que els comptes reals. La recepció real dels correus es prova per separat. |
 | Duels | Dos participants autenticats, actualització de sala i rebuig d'accés o entrada d'un tercer. |
 | Dependències | L'auditoria npm va retornar zero vulnerabilitats conegudes, tant per al conjunt complet com per a producció. |
 | Exportació privada | El build estàtic s'ha provat a part amb Playwright. La previsualització a Codex Sites ha confirmat un desplegament privat i retorna HTTP 401 sense sessió. |
@@ -36,7 +36,7 @@ npm run test:e2e
 npm audit --omit=dev
 ```
 
-Amb la base de proves configurada, defineix `KIVORRA_CONNECTED_E2E=true` i `KIVORRA_NEON_TEST_FIXTURES=I-OWN-A-DISPOSABLE-NEON-BRANCH`. **No utilitzis producció**: el test crea, confirma i elimina els comptes sintètics. Consulta [DEPLOYMENT.md](DEPLOYMENT.md).
+Amb la base de proves configurada, defineix `KIVORRA_CONNECTED_E2E=true` i `KIVORRA_NEON_TEST_FIXTURES=I-OWN-A-DISPOSABLE-NEON-BRANCH`. **No utilitzis producció**: el test crea i elimina comptes sintètics sense alterar-ne la verificació. Consulta [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Pendents de prova
 
@@ -69,3 +69,15 @@ La classificació inclou els modes verificats de capitals i trajectòries de fut
 Les 36 pàgines de joc tenen una classificació de participació que publica un àlies generat, nombre de partides registrades i temps de sessió (inclou les pauses). El servidor emet i consumeix un identificador de sessió per usuari i joc. Aquesta taula no verifica la jugada ni accepta puntuacions del navegador. La classificació competitiva separada comprova la resposta al servidor en 17 jocs, incloent-hi les respostes escrites de Player Signal i Scene Sleuth i l'ordre de Time Stack.
 
 Les proves cobreixen la separació per joc i compte, la no-repetició de resultats, la caducitat, l'eliminació associada al compte i el recorregut d'una partida al navegador. No es publiquen correus, noms de perfil, ni la llista de partides individuals.
+
+### Modes competitius dels 36 jocs
+
+Els 19 motors addicionals validen els moviments contra un estat privat del servidor. Els intents competitius són separats de la pràctica, un per joc, idioma i dia UTC; les classificacions comparen la millor marca (punts o encerts, menys moviments o menys temps segons el joc). Els jocs amb cronòmetre compten també la latència de xarxa; la validació no garanteix que darrere de cada jugada hi hagi una persona. Quan es completa un intent, també es compta a la participació.
+
+`tests/e2e/ranked-play.spec.ts` inicia els 19 motors en una branca de Neon descartable, verifica privadesa i revisions, i completa Snake a 320 px fins que surt automàticament a les dues classificacions. Les proves de cada motor cobreixen jugades vàlides i intents rebutjats; la prova PostgreSQL comprova l’ordre de punts i temps, l’aïllament per idioma i l’exclusió de l’estat privat i les partides incompletes. Aplica la migració additiva (0008) abans de desplegar aquesta versió.
+
+### Filtres de pràctica dels quizzes
+
+Els quatre jocs de preguntes de clubs (rutes, pistes, radar i comparació) permeten triar una lliga, les cinc grans o totes les lligues representades al catàleg. El filtre usa la trajectòria sènior, no la nacionalitat. Les estadístiques mantenen la seva competició i el seu període originals. El Mundial té filtres propis per tema i període, perquè els partits de seleccions no són partits de lliga. La resta de quizzes filtren per continents, temàtiques, patrons o períodes segons el contingut real; si una selecció té menys preguntes, la ronda és més curta i no barreja preguntes d’una altra categoria.
+
+Els filtres només s’apliquen a la pràctica, no al repte diari ni a la classificació competitiva. `tests/unit/quiz-filter-integration.test.ts` comprova tots els filtres oferts, els dos jugadors de cada comparació i que el repte diari no canvia. `tests/e2e/quiz-filters.spec.ts` (geografia i Radar) verifica selecció i resultat al navegador.

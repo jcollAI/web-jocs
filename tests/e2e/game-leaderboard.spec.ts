@@ -24,10 +24,11 @@ test('game pages offer either a verified score or an automatic participation lea
     return route.fulfill({json:{saved:true}});
   });
   await page.goto('/en/games/snake');
-  await expect(leaderboard).toContainText('Verified scores are not available for this game yet');
+  await expect(leaderboard).toBeVisible();
+  await page.getByText('Participation leaderboard',{exact:true}).click();
   await page.getByRole('button',{name:'Start game'}).click();
   await page.getByRole('button',{name:'End run'}).click();
-  const participant=leaderboard.getByRole('listitem').filter({hasText:'Player-0fe45abcdef0'});
+  const participant=page.getByRole('listitem').filter({hasText:'Player-0fe45abcdef0'});
   await expect(participant).toContainText('Recorded games');
   await expect(participant).toContainText('4 s');
   await expect(participant).not.toContainText('Correct answers');

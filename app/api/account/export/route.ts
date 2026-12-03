@@ -18,14 +18,16 @@ export async function GET() {
       ]),
       sql`select challenge,utc_day,score,duration_ms,completed_at from public.ranked_runs where user_id=${uid} order by started_at desc limit 1000`,
       sql`select game,body,state,created_at from public.feedback_reports where owner=${uid} order by created_at desc limit 1000`,
-      sql`select to_regclass('public.quiz_ranked_runs') is not null as quiz, to_regclass('public.game_activity_totals') is not null as activity`,
+      sql`select to_regclass('public.quiz_ranked_runs') is not null as quiz, to_regclass('public.game_activity_totals') is not null as activity, to_regclass('public.ranked_play_runs') is not null as play`,
       sql`select public.player_public_alias(${uid}::uuid) as alias`,
     ]);
     const quizRanked=tables?.quiz?await sql`select game_id,utc_day,correct_answers,completed_at,duration_ms
       from public.quiz_ranked_runs where user_id=${uid} order by completed_at desc nulls last limit 1000`:[];
     const gameActivity=tables?.activity?await sql`select game_id,played_count,duration_ms from public.game_activity_totals where user_id=${uid} order by game_id`:[];
+    const rankedPlay=tables?.play?await sql`select game_id,locale,utc_day,metric,score,correct,moves,duration_ms,completed_at
+      from public.ranked_play_runs where user_id=${uid} and completed_at is not null order by completed_at desc limit 1000`:[];
     return Response.json({email:identity.email,joined:identity.createdAt,profile:profile[0]??null,rankingAlias:ranking?.alias,
-      favorites,results,visits,ranked,quizRanked,gameActivity,feedback},
+      favorites,results,visits,ranked,quizRanked,rankedPlay,gameActivity,feedback},
       {headers:{'Cache-Control':'private, no-store','Content-Disposition':'attachment; filename="kivorra-account.json"'}});
   }catch{return new Response(null,{status:503,headers:{'Cache-Control':'private, no-store'}});}
 }

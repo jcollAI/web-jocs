@@ -70,7 +70,7 @@ export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
   const lastPage=Math.max(1,Math.ceil(listing.total/GAME_LEADERBOARD_LIMIT));
 
 
-  return <section className="prose-panel game-leaderboard" aria-labelledby="game-ranking-title">
+  return <section className="prose-panel game-leaderboard" aria-labelledby="game-ranking-title" id="competitive">
     <h2 id="game-ranking-title"><Trophy size={21} aria-hidden="true"/> {t('Game leaderboard','Clasificación del juego')}</h2>
     {!mode?<p>{t('Public rankings are not available for this game yet. Practice results stay separate.','Este juego todavía no tiene clasificación pública. Los resultados de práctica se guardan por separado.')}</p>:
       <>

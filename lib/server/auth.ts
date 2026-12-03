@@ -22,7 +22,7 @@ export async function sessionIdentity(){
       return {identity:null,unavailable:error.status>=500||error.status===429||error.code?.startsWith('network_')};
     }
     const user=data?.user;
-    if(!user?.emailVerified||!actorId.safeParse(user.id).success)return {identity:null,unavailable:false};
+    if(!user||!actorId.safeParse(user.id).success)return {identity:null,unavailable:false};
     return {identity:{id:user.id,email:user.email,createdAt:new Date(user.createdAt).toISOString()},unavailable:false};
   }catch{return {identity:null,unavailable:true};}
 }

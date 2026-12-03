@@ -14,10 +14,11 @@ function service(){
   if(!enabled||!process.env.DATABASE_URL)throw new Error('Tests require an explicitly configured disposable Neon branch');
   return neon(process.env.DATABASE_URL);
 }
-async function confirmFixture(email:string){
+async function registeredFixture(email:string){
   const sql=service();
-  const [user]=await sql`update neon_auth."user" set "emailVerified"=true where email=${email} returning id`;
+  const [user]=await sql`select id,"emailVerified" from neon_auth."user" where email=${email}`;
   expect(user?.id,'Registration must create a Neon Auth identity').toBeTruthy();
+  expect(user.emailVerified).toBe(false);
   return {email,id:user.id as string};
 }
 async function createFixture(prefix:string){
@@ -25,7 +26,7 @@ async function createFixture(prefix:string){
   const response=await fetch(app+'/api/auth/sign-up/email',{method:'POST',signal:AbortSignal.timeout(30000),
     headers:{Origin:app,'Content-Type':'application/json'},body:JSON.stringify({name:'Kivorra fixture',email,password,callbackURL:app+'/en/account'})});
   expect(response.ok, 'Managed Neon signup returned '+response.status).toBe(true);
-  return confirmFixture(email);
+  return registeredFixture(email);
 }
 async function removeFixture(id:string){
   const sql=service();
@@ -40,7 +41,7 @@ async function signIn(page:Page,email:string,pass:string) {
   await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible({timeout:30000});
 }
 
-test('registration, email sign-in, guest import, private progress and verified results @connected',async({page})=>{
+test('registration, email sign-in, guest import, private progress and verified results @connected',async({page,browser})=>{
   test.skip(!enabled,'Requires an explicitly designated disposable Neon branch.');
   const email=credentials('browser');
   const db=service();
@@ -52,20 +53,20 @@ test('registration, email sign-in, guest import, private progress and verified r
     await page.getByRole('link',{name:'Account',exact:true}).click();
     await page.getByRole('link',{name:'Create account',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Create account',exact:true})).toBeVisible();
-    await expect(page.getByText('Completed verified rounds automatically appear',{exact:false})).toBeVisible();
+    await expect(page.getByText('Your game counts, session time and verified scores appear automatically',{exact:false})).toBeVisible();
     await page.getByLabel('Email',{exact:true}).fill(email);
     await page.getByLabel('Password',{exact:true}).fill(password);
     await page.getByRole('button',{name:'Create account',exact:true}).click();
-    await expect(page.getByRole('status')).toContainText('confirmation link');
-    // Reserved .invalid addresses never receive mail. Confirm only this disposable row.
-    user=(await confirmFixture(email)).id;
-    await signIn(page,email,password);
+    await expect(page.getByRole('button',{name:'Sign out',exact:true})).toBeVisible({timeout:30000});
+    user=(await registeredFixture(email)).id;
+    const second=await browser.newPage();
+    try{await signIn(second,email,password);}finally{await second.close();}
   await page.getByLabel('Username',{exact:true}).fill(username);
   await expect(page.getByLabel('Show my username',{exact:false})).toHaveCount(0);
   const alias=await page.getByText(/^Player-[0-9a-f]{20}$/).textContent();
   expect(alias).toBeTruthy();
   await page.getByRole('button',{name:'Save profile'}).click();
-  await expect(page.getByRole('status').filter({hasText:'Profile saved.'})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:'Profile saved.'})).toBeVisible({timeout:30000});
   await page.getByRole('button',{name:'Copy local progress'}).click();
   await expect(page.getByText('Local progress copied to your account.')).toBeVisible();
   expect((await page.request.get('/en/admin')).status()).toBe(404);

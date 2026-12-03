@@ -11,7 +11,7 @@ import { playerQueries } from './db';
 export type FormMessage = { text: string; ok: boolean };
 const email=z.email().max(254);
 const password=z.string().min(10).max(128);
-const forms=z.enum(['signin','signup','forgot','verify','reset','google','profile','sync','delete']);
+const forms=z.enum(['signin','signup','forgot','reset','google','profile','sync','delete']);
 
 export async function accountAction(locale:Locale, _old:FormMessage, form:FormData):Promise<FormMessage> {
   if(!isLocale(locale))return {text:'Invalid request.',ok:false};
@@ -26,30 +26,22 @@ export async function accountAction(locale:Locale, _old:FormMessage, form:FormDa
   const callback=appOrigin()+account;
   const address=email.safeParse(form.get('email'));
   const pass=password.safeParse(form.get('password'));
-  if(kind.data==='signin'||kind.data==='signup'||kind.data==='forgot'||kind.data==='verify'){
+  if(kind.data==='signin'||kind.data==='signup'||kind.data==='forgot'){
     if(!address.success)return result('Enter a valid email address.','Escribe un correo electrónico válido.');
     if(kind.data==='forgot'){
       const {error}=await auth.requestPasswordReset({email:address.data,redirectTo:callback+'?mode=reset'});
       if(error?.status===429)return throttled();
       return result('If an account matches, a recovery link will be sent.','Si existe la cuenta, recibirás un enlace de recuperación.',true);
     }
-    if(kind.data==='verify'){
-      const {error}=await auth.sendVerificationEmail({email:address.data,callbackURL:callback});
-      if(error?.status===429)return throttled();
-      return result('If confirmation is needed, a new link will be sent.','Si hace falta confirmar la cuenta, recibirás otro enlace.',true);
-    }
     if(!pass.success)return result('Use a password of 10 to 128 characters.','Usa una contraseña de 10 a 128 caracteres.');
     if(kind.data==='signup'){
       const {data,error}=await auth.signUp.email({email:address.data,password:pass.data,name:'Kivorra player',callbackURL:callback});
       if(error?.status===429)return throttled();
-      if(error)return generic();
-      if(!data?.user?.emailVerified){
-        return result('Check your inbox for a confirmation link. You can resend it from the sign-in page.','Busca en tu correo el enlace de confirmación. Puedes reenviarlo desde la página de acceso.',true);
-      }
+      if(error||!data?.user)return generic();
       redirect(account);
     }
     const {data,error}=await auth.signIn.email({email:address.data,password:pass.data,callbackURL:callback});
-    if(error||!data?.user?.emailVerified)return result('Could not sign in. Check your credentials and confirm your email.','No se pudo iniciar sesión. Revisa tus credenciales y confirma tu correo.');
+    if(error||!data?.user)return result('Could not sign in. Check your credentials.','No se pudo iniciar sesión. Revisa tus credenciales.');
     redirect(account);
   }
   if(kind.data==='reset'){
@@ -108,7 +100,7 @@ export async function accountAction(locale:Locale, _old:FormMessage, form:FormDa
     const {error}=await auth.deleteUser({password:pass.data,callbackURL:callback});
     if(error)return result('The account could not be deleted. Check your password or contact support.','No se pudo eliminar la cuenta. Revisa tu contraseña o contacta con soporte.');
     const stillSignedIn=await currentUser();
-    if(stillSignedIn)return result('Check whether you received a link to confirm deletion.','Comprueba si has recibido un enlace para confirmar la eliminación.',true);
+    if(stillSignedIn)return result('The account deletion could not be confirmed.','No se pudo confirmar la eliminación de la cuenta.');
     redirect(account);
   }
   return generic();

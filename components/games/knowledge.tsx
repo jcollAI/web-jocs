@@ -6,7 +6,9 @@ import { Check, ChevronRight, Lightbulb, X } from 'lucide-react';
 import { say } from '@/lib/i18n';
 import { comparisons, questions, timelines, written } from '@/lib/games/questions';
 import { readQuizHistory, rememberQuizQuestion } from '@/lib/games/quiz-history';
-import { footballers, practiceFootballers } from '@/lib/games/football';
+import { footballers } from '@/lib/games/football';
+import { footballersForScope,footballStatsForScope,type FootballScope } from '@/lib/games/quiz-football-scope';
+import { countryInScope,timelineInScope } from '@/lib/games/quiz-topic-scope';
 import { footballPeriodLabels, footballStatLabels, footballStats } from '@/lib/games/football-stats';
 import { practiceCountries as countries } from '@/lib/games/geography';
 import { modulo, normalize, random, shuffled } from '@/lib/games/random';
@@ -14,12 +16,16 @@ import { roundsByDifficulty, type RunProps } from './types';
 import paths from '@/lib/games/world-map.json';
 import { RouteBadges } from './club-badge';
 
+function EmptyScope({locale}:{locale:RunProps['locale']}){
+  return <p className="exercise" role="status">{say(locale,'No questions match this filter.','No hay preguntas para este filtro.')}</p>;
+}
+
 export function Quiz(run: RunProps) {
-  const { game, locale, seed, day, difficulty, onFinish } = run;
+  const { game, locale, seed, day, difficulty, scope='all', onFinish } = run;
   const t = (en: string, es: string) => say(locale,en,es);
   // GameHost keys the engine by session, so this snapshot stays fixed while playing.
   const [list] = useState(() => questions(game.id,random(seed),roundsByDifficulty[difficulty],day,difficulty,
-    day===undefined ? readQuizHistory(game.id,difficulty) : []));
+    day===undefined ? readQuizHistory(game.id,difficulty) : [],scope));
   const [index,setIndex] = useState(0);
   const [selected,setSelected] = useState<number>();
   const [score,setScore] = useState(0);
@@ -27,8 +33,9 @@ export function Quiz(run: RunProps) {
   const [removed,setRemoved] = useState<number>();
   const question = list[index];
   useEffect(() => {
-    if(day===undefined)rememberQuizQuestion(game.id,difficulty,question.id);
-  },[day,difficulty,game.id,question.id]);
+    if(day===undefined&&question)rememberQuizQuestion(game.id,difficulty,question.id);
+  },[day,difficulty,game.id,question]);
+  if(!question)return <EmptyScope locale={locale}/>;
   function answer(choice: number) {
     if (selected !== undefined) return;
     setSelected(choice);
@@ -59,7 +66,7 @@ export function Quiz(run: RunProps) {
   </div>;
 }
 
-export function WrittenGame({ game, locale, seed, day, difficulty, endless, onFinish }: RunProps) {
+export function WrittenGame({ game, locale, seed, day, difficulty, scope='all', endless, onFinish }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
   const [index,setIndex] = useState(0);
   const [value,setValue] = useState('');
@@ -67,10 +74,12 @@ export function WrittenGame({ game, locale, seed, day, difficulty, endless, onFi
   const [feedback,setFeedback] = useState<'none'|'correct'|'miss'|'skipped'>('none');
   const [tries,setTries] = useState(0);
   const [score,setScore] = useState(0);
-  const size=endless?(day===undefined?practiceFootballers:footballers).length:roundsByDifficulty[difficulty];
+  const size=endless?Math.max(1,(day===undefined?
+    footballersForScope(scope as FootballScope):footballers).length):roundsByDifficulty[difficulty];
   const cycle=Math.floor(index/size);
-  const list=useMemo(()=>written(game.id,random(seed+cycle),size,day),[game.id,seed,cycle,size,day]);
+  const list=useMemo(()=>written(game.id,random(seed+cycle),size,day,scope),[game.id,seed,cycle,size,day,scope]);
   const question=list[index%size];
+  if(!question)return <EmptyScope locale={locale}/>;
   const closed = feedback==='correct' || feedback==='skipped';
   function submit() {
     if (!value.trim() || closed) return;
@@ -111,18 +120,20 @@ export function WrittenGame({ game, locale, seed, day, difficulty, endless, onFi
   </div>;
 }
 
-export function CompareGame({ game, locale, seed, difficulty, onFinish }: RunProps) {
+export function CompareGame({ game, locale, seed, difficulty, scope='all', onFinish }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
   const [stat,setStat]=useState<keyof typeof footballStatLabels>('all');
   const [period,setPeriod]=useState<keyof typeof footballPeriodLabels>('all');
   const football=game.id==='football-higher-lower';
+  const statSets=football&&scope!=='all'?footballStatsForScope(scope as FootballScope):footballStats;
   const periods=(Object.keys(footballPeriodLabels) as (keyof typeof footballPeriodLabels)[])
-    .filter((value)=>value==='all'||footballStats.some((set)=>set.period===value&&(stat==='all'||set.stat===stat)));
-  const list = useMemo(()=>comparisons(game.id,random(seed),roundsByDifficulty[difficulty]+2,{stat,period}),[game.id,seed,difficulty,stat,period]);
+    .filter((value)=>value==='all'||statSets.some((set)=>set.period===value&&(stat==='all'||set.stat===stat)));
+  const list = useMemo(()=>comparisons(game.id,random(seed),roundsByDifficulty[difficulty]+2,{stat,period},scope),[game.id,seed,difficulty,stat,period,scope]);
   const [index,setIndex] = useState(0);
   const [score,setScore] = useState(0);
   const [higher,setHigher] = useState<boolean>();
   const item = list[index];
+  if(!item)return <EmptyScope locale={locale}/>;
   const reveal = higher !== undefined;
   const correct = higher === (item.z > item.a);
   const number = new Intl.NumberFormat(locale);
@@ -130,7 +141,7 @@ export function CompareGame({ game, locale, seed, difficulty, onFinish }: RunPro
     <span className="counter">{t('Round','Ronda')} {index+1} / {list.length}</span><h2>{item.unit[locale]}</h2>
     {football&&index===0&&!reveal&&<div className="row compare-filters">
       <label className="field">{t('Statistic','Estadística')}<select value={stat} onChange={(e)=>{setStat(e.target.value as typeof stat);setPeriod('all');}}>
-        {(Object.keys(footballStatLabels) as (keyof typeof footballStatLabels)[]).map((value)=><option key={value} value={value}>{footballStatLabels[value][locale]}</option>)}
+        {(Object.keys(footballStatLabels) as (keyof typeof footballStatLabels)[]).filter(value=>value==='all'||statSets.some(set=>set.stat===value)).map((value)=><option key={value} value={value}>{footballStatLabels[value][locale]}</option>)}
       </select></label>
       <label className="field">{t('Period','Periodo')}<select value={period} onChange={(e)=>setPeriod(e.target.value as typeof period)}>
         {periods.map((value)=><option key={value} value={value}>{footballPeriodLabels[value][locale]}</option>)}
@@ -153,12 +164,16 @@ export function CompareGame({ game, locale, seed, difficulty, onFinish }: RunPro
   </div>;
 }
 
-export function OrderGame({ locale, seed, difficulty, onFinish }: RunProps) {
+export function OrderGame({ locale, seed, difficulty, scope='all', onFinish }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
-  const list = useMemo(()=>shuffled(timelines[modulo(seed,timelines.length)],random(seed)).slice(0,
-    difficulty==='easy' ? 4 : difficulty==='standard' ? 5 : 6),[seed,difficulty]);
+  const list = useMemo(()=>{
+    const eligible=scope==='all'?timelines:timelines.filter(round=>timelineInScope(round,scope));
+    return eligible.length?shuffled(eligible[modulo(seed,eligible.length)],random(seed)).slice(0,
+      difficulty==='easy' ? 4 : difficulty==='standard' ? 5 : 6):[];
+  },[seed,difficulty,scope]);
   const [ordered,setOrdered] = useState<number[]>([]);
   const [checked,setChecked] = useState(false);
+  if(!list.length)return <EmptyScope locale={locale}/>;
   const solution = [...list].sort((a,z)=>a.year-z.year);
   const score = ordered.filter((position,i)=>list[position]===solution[i]).length*100;
   return <div className="exercise">
@@ -174,18 +189,20 @@ export function OrderGame({ locale, seed, difficulty, onFinish }: RunProps) {
   </div>;
 }
 
-export function MapGame({ locale, seed, difficulty, onFinish }: RunProps) {
+export function MapGame({ locale, seed, difficulty, scope='all', onFinish }: RunProps) {
   const t = (en: string, es: string) => say(locale,en,es);
   const rounds = useMemo(()=>{
     const rng = random(seed);
-    return shuffled(countries,rng).slice(0,roundsByDifficulty[difficulty]).map((country)=>({
-      country, options:shuffled([country,...shuffled(countries.filter((entry)=>entry!==country),rng).slice(0,3)],rng),
+    const eligible=scope==='all'?countries:countries.filter(country=>countryInScope(country.iso,scope));
+    return shuffled(eligible,rng).slice(0,roundsByDifficulty[difficulty]).map((country)=>({
+      country, options:shuffled([country,...shuffled(eligible.filter((entry)=>entry!==country),rng).slice(0,3)],rng),
     }));
-  },[seed,difficulty]);
+  },[seed,difficulty,scope]);
   const [index,setIndex] = useState(0);
   const [picked,setPicked] = useState<string>();
   const [score,setScore] = useState(0);
   const round = rounds[index];
+  if(!round)return <EmptyScope locale={locale}/>;
   const correct = picked===round.country.iso;
   const choose = (iso: string) => {
     if (picked || !round.options.some((item)=>item.iso===iso)) return;

@@ -11,6 +11,8 @@ import { footballStats, type FootballPeriod, type FootballStat } from './footbal
 
 import { footballers, footballSource, practiceFootballers } from './football';
 import { modulo, shuffled } from './random';
+import { footballersForScope,footballStatsForScope,type FootballScope } from './quiz-football-scope';
+import { comparisonInScope,questionInScope,sequenceDifficultyForScope,writtenInScope } from './quiz-topic-scope';
 import populations from './population-2023.json';
 
 export type { Question } from './quiz-model';
@@ -152,18 +154,23 @@ function sequenceQuestions(difficulty: Difficulty, daily: boolean) {
   });
 }
 
-export function questions(id: string, rng: () => number, count: number, day?: number, difficulty: Difficulty = 'standard', recent: readonly string[] = []): Question[] {
+export function questions(id: string, rng: () => number, count: number, day?: number, difficulty: Difficulty = 'standard', recent: readonly string[] = [],scope='all'): Question[] {
   let pool: Question[];
   if (id === 'flag-master' || id === 'country-shape' || id === 'capital-challenge') {
     pool = geographyQuestions(id,rng,difficulty,day!==undefined);
   } else if (id === 'number-sequence') {
-    pool = sequenceQuestions(difficulty,day!==undefined);
+    pool = sequenceQuestions(day===undefined?sequenceDifficultyForScope(scope)??difficulty:difficulty,day!==undefined);
   } else {
     pool = quizBanks.get(id) ?? facts;
   }
   // The daily rotation is shared and independent of browser history.
   if(day!==undefined)return chosen(pool,count,rng,day).map((question)=>reorder(question,rng));
 
+  if(scope!=='all'){
+    const filtered=pool.filter(question=>questionInScope(id,question,scope));
+    const selected=tieredQuestions(filtered,Math.min(count,filtered.length),rng,difficulty,recent);
+    return selected.map(question=>reorder(question,rng));
+  }
   let selection: Question[];
   if(id==='world-cup-vault'&&difficulty!=='easy'&&count>=3&&count<=7){
     const tier=difficulty==='hard'?2:1;
@@ -191,10 +198,11 @@ const movies = [
   ['Rear Window','La ventana indiscreta','An injured photographer studies his neighbors while confined to his apartment.','Un fotógrafo lesionado observa a sus vecinos desde su apartamento.','1954',['rear window','ventana indiscreta']],
 ] as const;
 
-export function written(id: string, rng: () => number, count: number, day?: number): Written[] {
+export function written(id: string, rng: () => number, count: number, day?: number,scope?: string): Written[] {
+  const players=day===undefined?(scope&&id!=='movie-detective'?footballersForScope(scope as FootballScope):practiceFootballers):footballers.map(entry=>({...entry,source:footballSource}));
   const pool: Written[] = id === 'movie-detective' ? movies.map(([en,es,prompt,promptEs,year,aliases]) => ({
     prompt:b(prompt,promptEs), answer:b(en,es), aliases:[...aliases], hints:[b('Original release: '+year,'Estreno original: '+year)], source:'https://www.bfi.org.uk/',
-  })) : (day===undefined?practiceFootballers:footballers.map((entry)=>({...entry,source:footballSource}))).map((player) => ({
+  })) : players.map((player) => ({
     prompt: id === 'guess-the-player' ? player.hint : b(player.path.join(' → '),player.path.join(' → ').replaceAll('loan','cesión')),
     answer: b(player.name,player.name), aliases: player.aliases,
     route: id==='football-journey'?player.path:undefined,
@@ -202,13 +210,14 @@ export function written(id: string, rng: () => number, count: number, day?: numb
     hints: id === 'guess-the-player' ? [b(player.path.slice(0,3).join(' → '),player.path.slice(0,3).join(' → '))] :
       [player.hint,player.detail], source:player.source,
   }));
-  return chosen(pool,count,rng,day);
+  const eligible=day===undefined&&id==='movie-detective'&&scope&&scope!=='all'?pool.filter(question=>writtenInScope(id,question,scope)):pool;
+  return chosen(eligible,count,rng,day);
 }
 
-export function comparisons(id: string, rng: () => number, count: number, filter?: {stat:FootballStat|'all';period:FootballPeriod}): Compare[] {
+export function comparisons(id: string, rng: () => number, count: number, filter?: {stat:FootballStat|'all';period:FootballPeriod},scope='all'): Compare[] {
   const values = Object.entries(populations).map(([iso,value]) => ({ name: practiceCountries.find((country) => country.iso.toUpperCase() === iso)!.name, value }));
   const sets = id === 'population-battle' ? [{ unit:b('Population in 2023','Población en 2023'), source: wb, values }] :
-    id === 'football-higher-lower' ? footballStats.filter(({stat,period})=>
+    id === 'football-higher-lower' ? (scope==='all'?footballStats:footballStatsForScope(scope as FootballScope)).filter(({stat,period})=>
       (!filter||filter.stat==='all'||filter.stat===stat)&&(!filter||filter.period==='all'||filter.period===period)) :
     [
       { unit:b('Number of known moons','Número de lunas conocidas'), source:nasa, values:[
@@ -221,7 +230,7 @@ export function comparisons(id: string, rng: () => number, count: number, filter
     ];
   const pairs = sets.flatMap(({unit,source,values})=>values.flatMap(({name,value})=>values.filter((other)=>other.value!==value)
     .map((other)=>({unit,source,left:name,right:other.name,a:value,z:other.value}))));
-  return shuffled(pairs,rng).slice(0,count);
+  return shuffled(scope==='all'||id==='football-higher-lower'?pairs:pairs.filter(item=>comparisonInScope(id,item,scope)),rng).slice(0,count);
 }
 
 export const timelines: Timeline[][] = [

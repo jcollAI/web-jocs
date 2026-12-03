@@ -9,6 +9,8 @@ import { CalendarDays, Clipboard, Download, Pause, Play, RotateCcw, Send, Trophy
 import { challenges, gameCover, gamePath, type Engine, type Game } from '@/lib/catalog';
 import { pagePath, say, type Locale } from '@/lib/i18n';
 import { dayNumber, utcDate } from '@/lib/games/random';
+import { quizScopeOptions } from '@/lib/games/quiz-topic-scope';
+import { footballScopeLabels,footballScopeDescription } from '@/lib/games/quiz-football-scope';
 import { finishGameActivity,startGameActivity } from '@/lib/games/activity-client';
 import { addResult, useArcade, visitGame, type Difficulty } from '@/lib/storage';
 import type { RunProps } from './types';
@@ -39,7 +41,7 @@ const engines: Record<Engine, React.ComponentType<RunProps>> = {
   jump: dynamic(()=>import('./arcade').then((m)=>m.JumpGame)),
 };
 
-type Session = { id: string; seed: number; day?: string; endless:boolean; difficulty: Difficulty; started: number; activityToken:Promise<string|null> };
+type Session = { id: string; seed: number; day?: string; endless:boolean; scope?: string; difficulty: Difficulty; started: number; activityToken:Promise<string|null> };
 type Outcome = { score: number; summary?: string; best: boolean };
 export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   const t = (en: string, es: string) => say(locale,en,es);
@@ -47,6 +49,10 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
   const dailyAvailable=challenges.some((entry)=>entry.gameId===game.id)||game.engine==='territory'||game.engine==='radar';
   const daily=dailyAvailable&&params.get('mode')==='daily';
   const endless=game.id==='football-journey'&&params.get('mode')==='endless';
+  const footballScope=['football-journey','guess-the-player','football-higher-lower','player-radar'].includes(game.id);
+  const scopes=footballScope?Object.entries(footballScopeLabels).map(([id,label])=>({id,label})):quizScopeOptions(game.id);
+  const [filter,setFilter]=useState('all');
+  const scopeOption=scopes.find(option=>option.id===filter);
   const [difficulty,setDifficulty]=useState<Difficulty>('standard');
   const [session,setSession]=useState<Session>();
   const [outcome,setOutcome]=useState<Outcome>();
@@ -72,7 +78,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
     activityQueue.current=activityToken;
     const next={
       id: globalThis.crypto.randomUUID?.() ?? seed+'-'+Date.now(),
-      seed, day, endless, difficulty:daily ? 'standard' as const : difficulty,
+      seed, day, endless, scope:daily?undefined:scopeOption?.id, difficulty:daily ? 'standard' as const : difficulty,
       started:performance.now(),activityToken,
     };
     startedSession.current=next;
@@ -129,8 +135,13 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
         {!daily&&game.engine!=='crossword'&&<label className="field">{t('Difficulty','Dificultad')}<select value={difficulty} onChange={(event)=>setDifficulty(event.target.value as Difficulty)}>
           <option value="easy">{t('Easy','Fácil')}</option><option value="standard">{t('Standard','Normal')}</option><option value="hard">{t('Hard','Difícil')}</option>
         </select></label>}
+        {!daily&&scopes.length>1&&<label className="field">{footballScope?t('League','Liga'):t('Question filter','Filtro de preguntas')}
+          <select value={filter} onChange={(event)=>setFilter(event.target.value)} aria-describedby={footballScope&&filter!=='all'?'scope-help':undefined}>
+            {scopes.map(option=><option key={option.id} value={option.id}>{option.label[locale]}</option>)}
+          </select></label>}
         <button className="btn primary" type="button" onClick={start}><Play size={16} fill="currentColor"/>{t('Start game','Empezar partida')}</button>
       </div>
+      {footballScope&&!daily&&filter!=='all'&&<small id="scope-help">{footballScopeDescription[locale]}</small>}
       {game.id==='football-journey'&&!daily&&<Link href={gameLink+(endless?'':'?mode=endless')} className="text-link">
         {endless?t('Play a short run','Jugar una partida corta'):t('Play endless mode','Jugar en modo infinito')}</Link>}
       {dailyAvailable&&<Link href={gameLink+(daily?'':'?mode=daily')} className="text-link">{daily?t('Practice instead','Jugar en práctica'):t('Play daily mode','Jugar el reto diario')}</Link>}
@@ -139,7 +150,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
 
   return <section className="game-stage" aria-label={game.title[locale]}>
     <div className="stage-toolbar">
-      <strong>{session.day ? t('Daily','Diario')+' · '+session.day : session.endless ? t('Endless','Infinito') : t('Practice','Práctica')}</strong>
+      <strong>{session.day ? t('Daily','Diario')+' · '+session.day : session.endless ? t('Endless','Infinito') : t('Practice','Práctica')}{session.scope&&session.scope!=='all'&&scopeOption?' · '+scopeOption.label[locale]:''}</strong>
       <div className="row stage-actions">
         {!outcome&&<button ref={pauseButton} className="btn secondary" type="button" aria-expanded={paused} aria-controls={paused?"game-pause":undefined} onClick={togglePause}>{paused?<Play size={15}/>:<Pause size={15}/>} {paused?t('Resume','Reanudar'):t('Pause','Pausar')}</button>}
         <button className="btn secondary" type="button" onClick={start}><RotateCcw size={15}/>{t('Restart','Reiniciar')}</button>
@@ -154,6 +165,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
         <p>{outcome.summary ?? t('Points','Puntos')}{outcome.best&&' · '+t('Personal best','Récord personal')}</p>
         <div className="row">
           <button className="btn primary" type="button" onClick={start}><RotateCcw size={16}/>{t('Play again','Volver a jugar')}</button>
+          {!daily&&scopes.length>1&&<button className="btn secondary" type="button" onClick={()=>{setSession(undefined);setOutcome(undefined);}}>{t('Change filter','Cambiar filtro')}</button>}
           <button className="btn secondary" type="button" onClick={()=>void share()}><Clipboard size={16}/>{t('Share result','Compartir resultado')}</button>
           <button className="btn secondary" type="button" onClick={async()=>{
             const {saveResultCard}=await import('@/lib/share-card');
@@ -166,7 +178,7 @@ export function GameHost({ locale, game }: { locale: Locale; game: Game }) {
         <Link className="text-link" href={pagePath(locale,'profile')}>{t('See your stats','Ver estadísticas')}</Link>
       </div> : <>
         <div className="engine-container" inert={paused}>
-          <Engine key={session.id} locale={locale} game={game} seed={session.seed} day={session.day ? dayNumber(session.day) : undefined} difficulty={session.difficulty} endless={session.endless} paused={paused} onFinish={finish}/>
+          <Engine key={session.id} locale={locale} game={game} seed={session.seed} day={session.day ? dayNumber(session.day) : undefined} difficulty={session.difficulty} scope={session.scope} endless={session.endless} paused={paused} onFinish={finish}/>
         </div>
         {paused&&<div id="game-pause" className="game-pause" role="group" aria-labelledby="paused-title" onKeyDown={(event)=>{if(event.key==='Escape'){event.preventDefault();togglePause();}}}>
           <div className="pause-panel">

@@ -6,6 +6,8 @@ import { crossingBoard, playerMatches, playersFor, solveCrossing } from '@/lib/g
 import { matchLineups, matchSolution, positionNames } from '@/lib/games/football-fixtures';
 import { radarDistance, radarGuess, radarPlayers, radarTarget, territoryScore } from '@/lib/games/football-play';
 import { say } from '@/lib/i18n';
+import { radarPlayersForScope,type FootballScope } from '@/lib/games/quiz-football-scope';
+import { normalize,random } from '@/lib/games/random';
 import { ClubBadge } from './club-badge';
 import type { RunProps } from './types';
 
@@ -274,10 +276,11 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish}:Run
   </div>;
 }
 
-export function PlayerRadar({locale,seed,day,difficulty,onFinish}:RunProps) {
+export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish}:RunProps) {
   const t=(en:string,es:string)=>say(locale,en,es);
-  const target=radarTarget(seed,day);
-  const choices=radarPlayers.map(({name})=>name).sort();
+  const selectable=day===undefined?radarPlayersForScope(scope as FootballScope):radarPlayers;
+  const target=day===undefined?selectable[Math.floor(random(seed)()*selectable.length)]:radarTarget(seed,day);
+  const choices=selectable.map(({name})=>name).sort();
   const [history,setHistory]=useState<Array<{name:string;distance:ReturnType<typeof radarDistance>}>>([]);
   const [value,setValue]=useState('');
   const [hint,setHint]=useState(false);
@@ -286,10 +289,12 @@ export function PlayerRadar({locale,seed,day,difficulty,onFinish}:RunProps) {
   const limit=difficulty==='easy'?12:difficulty==='hard'?6:9;
   const solved=history.some((entry)=>entry.distance.exact);
   const done=solved||history.length===limit||gaveUp;
+  if(!target)return <p className="exercise" role="status">{t('No players match this league.','No hay jugadores para esta liga.')}</p>;
 
   function submit() {
-    const player=radarGuess(value);
-    if(!player){setMessage(t('Choose a player from the available list.','Elige un jugador de la lista disponible.'));return;}
+    const key=normalize(value);
+    const player=day===undefined?selectable.find(p=>[p.name,...p.aliases].some(name=>normalize(name)===key)):radarGuess(value);
+    if(!player||!choices.includes(player.name)){setMessage(t('Choose a player from the available list.','Elige un jugador de la lista disponible.'));return;}
     if(history.some(({name})=>name===player.name)){setMessage(t('You have already tried that player.','Ya has probado con ese jugador.'));return;}
     setHistory([...history,{name:player.name,distance:radarDistance(target,player)}]);
     setMessage('');
