@@ -79,9 +79,13 @@ export function PublicNickname({locale, nickname, rankingAlias}: {locale:Locale;
       <p id="public-nickname-help">{t('Optional. Use 3–24 letters, numbers, hyphens or underscores. Start with a letter or number.','Opcional. Usa de 3 a 24 letras, números, guiones o guiones bajos. Empieza por una letra o un número.')}</p>
       <div className="row">
         <button className="btn primary" type="submit" disabled={pending}>{t('Save public nickname','Guardar apodo público')}</button>
-        {nickname&&<button className="btn secondary" type="submit" name="reset" value="yes" disabled={pending}>{t('Use generated alias','Usar alias generado')}</button>}
       </div>
     </form>
+    {nickname&&<form action={action} className="row">
+      <input type="hidden" name="action" value="nickname"/>
+      <input type="hidden" name="reset" value="yes"/>
+      <button className="btn secondary" type="submit" disabled={pending}>{t('Use generated alias','Usar alias generado')}</button>
+    </form>}
     {message.text&&<p role="status" className={message.ok?'success-text':'error-text'}>{message.text}</p>}
   </section>;
 }
