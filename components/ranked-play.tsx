@@ -8,9 +8,11 @@ import { orbBottomAt, orbPositionAt, orbTargetAt } from '@/lib/games/ranked-orb-
 import type { RankBoard, RankMetric, RankedPlayGame, RankedPlayRow, RankedPlayView } from '@/lib/games/ranked-play';
 import { gameActivityEvent } from '@/lib/games/activity-client';
 import mapPaths from '@/lib/games/world-map.json';
+import type { StandingsMeta } from '@/lib/games/leaderboard';
+import { PersonalStanding } from './personal-standing';
 import { formatDuration } from './game-activity';
 
-type Listing={rankings:RankedPlayRow[];total:number;page:number;playable:boolean;metric:RankMetric};
+type Listing=StandingsMeta & {rankings:RankedPlayRow[];playable:boolean;metric:RankMetric};
 type Input={action:'start'}|{action:'move';run:string;revision:number;value:string};
 const endpoint='/api/ranked-play';
 
@@ -56,15 +58,15 @@ export function RankedPlay({game,locale}:{game:RankedPlayGame;locale:Locale}){
   const pending=useRef(false), lastResponse=useRef(0), arena=useRef<HTMLDivElement>(null);
   const posted=useRef(new Set<string>());
 
-  const refresh=useCallback(async(page=1,signal?:AbortSignal)=>{
+  const refresh=useCallback(async(signal?:AbortSignal)=>{
     try{
-      const response=await fetch(endpoint+'?'+new URLSearchParams({game,locale,page:String(page)}),{signal,cache:'no-store'});
+      const response=await fetch(endpoint+'?'+new URLSearchParams({game,locale,page:'1'}),{signal,cache:'no-store'});
       const data=response.ok?await response.json():null;
       if(!signal?.aborted)setListing(data&&Array.isArray(data.rankings)?data as Listing:null);
     }catch{if(!signal?.aborted)setListing(null);}
   },[game,locale]);
 
-  useEffect(()=>{const c=new AbortController();void Promise.resolve().then(()=>refresh(1,c.signal));return ()=>c.abort();},[refresh]);
+  useEffect(()=>{const c=new AbortController();void Promise.resolve().then(()=>refresh(c.signal));return ()=>c.abort();},[refresh]);
 
   const send=useCallback(async(input:Input)=>{
     if(pending.current)return;
@@ -120,15 +122,14 @@ export function RankedPlay({game,locale}:{game:RankedPlayGame;locale:Locale}){
     'endless-jump':['successful jumps','saltos completados'],
   };
   const counted=accuracyLabel[game];
-  const lastPage=Math.max(1,Math.ceil((listing?.total??0)/50));
   const resultBest=view?.result&&(view.metric==='moves'?view.result.moves??view.result.score:view.result.score);
 
   return <section className="prose-panel game-leaderboard" aria-labelledby="game-ranking-title" id="competitive">
     <h2 id="game-ranking-title"><Trophy size={21} aria-hidden="true"/> {t('Game leaderboard','Clasificación del juego')}</h2>
     <p>{t('Play the ranked version below to post your result automatically. The server checks every move; practice above does not count towards this leaderboard. One ranked attempt per day and language.','Juega la versión competitiva para publicar tu resultado automáticamente. El servidor comprueba cada jugada. La práctica no cuenta para esta clasificación. Un intento competitivo al día por idioma.')}</p>
     {listing===undefined?<p role="status">{t('Loading verified scores…','Cargando puntuaciones verificadas…')}</p>:
-    listing===null||!listing.playable?<p role="status">{t('Ranked play is unavailable. You can still practice above.','El modo competitivo no está disponible. Puedes practicar arriba.')}</p>:<>
-      <div className="rank-arena" tabIndex={-1} ref={arena} onKeyDown={handleKeys} aria-label={t('Ranked game','Partida competitiva')}>
+    listing===null?<p role="status">{t('Ranked play is unavailable. You can still practice above.','El modo competitivo no está disponible. Puedes practicar arriba.')}</p>:<>
+      {listing.playable&&<div className="rank-arena" tabIndex={-1} ref={arena} onKeyDown={handleKeys} aria-label={t('Ranked game','Partida competitiva')}>
         {!view&&<button type="button" className="btn primary" disabled={busy} onClick={()=>void send({action:'start'})}>{t('Start ranked run','Empezar partida competitiva')}</button>}
         {view?.state==='complete'&&resultBest!==undefined&&<p role="status"><strong>{t('Verified result','Resultado verificado')}: {display(view.metric,resultBest)}</strong></p>}
         {view?.state==='expired'&&<p role="status">{t('This ranked run has expired. Try again after the daily reset (UTC).','La partida ha caducado. Vuelve a intentarlo tras el reinicio diario (UTC).')}</p>}
@@ -158,13 +159,13 @@ export function RankedPlay({game,locale}:{game:RankedPlayGame;locale:Locale}){
         {notice==='signin'&&<p role="status"><Link href={pagePath(locale,'account')}>{t('Sign in to enter ranked play','Inicia sesión para competir')}</Link></p>}
         {notice==='resume'&&<p role="status">{t('The connection was interrupted.','Se ha interrumpido la conexión.')} <button className="btn secondary" onClick={()=>void send({action:'start'})}>{t('Resume','Continuar')}</button></p>}
         {notice&&notice!=='signin'&&notice!=='resume'&&<p role="status">{notice==='invalid-move'?t('That move is not available.','Esa jugada no está disponible.'):t('The game could not respond. Try again.','El juego no pudo responder. Inténtalo otra vez.')}</p>}
-      </div>
-      {listing.rankings.length?<ol className="game-ranking-list" start={(listing.page-1)*50+1}>{listing.rankings.map(r=><li key={r.alias}>
-        <span className="game-ranking-position">{r.place}</span>
+      </div>}
+      <PersonalStanding locale={locale} viewer={listing.viewer} sessionUnavailable={listing.sessionUnavailable}/>
+      <h3>{t('World top 50','Top 50 mundial')}</h3>
+      {listing.rankings.length?<ol className="game-ranking-list" aria-label={t('World top 50','Top 50 mundial')}>{listing.rankings.map(r=><li key={r.alias} data-viewer={listing.viewer?.alias===r.alias ? true : undefined}>
+        <span className="game-ranking-position" aria-label={t('Rank','Puesto')+' '+r.place}>{r.place}</span>
         <div><strong className="game-ranking-name">{r.alias}</strong><p>{display(listing.metric,r.best)} · {r.gamesPlayed} {t('ranked runs','partidas competitivas')} · {formatDuration(r.durationMs)}{counted?' · '+r.correct+' '+t(...counted):''}</p></div>
       </li>)}</ol>:<p>{t('No public scores yet.','Todavía no hay puntuaciones públicas.')}</p>}
-      {lastPage>1&&<div className="row"><button className="btn secondary" disabled={listing.page<=1} onClick={()=>void refresh(listing.page-1)}>{t('Previous','Anterior')}</button>
-        <span>{listing.page} / {lastPage}</span><button className="btn secondary" disabled={listing.page>=lastPage} onClick={()=>void refresh(listing.page+1)}>{t('Next','Siguiente')}</button></div>}
     </>}
   </section>;
 }

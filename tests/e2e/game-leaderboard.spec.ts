@@ -2,11 +2,14 @@ import { expect,test,devices } from '@playwright/test';
 
 test('game pages offer either a verified score or an automatic participation leaderboard',async({page})=>{
   await page.route(/\/api\/game-ranking\?game=(?:number-sequence|capital-challenge)&page=1$/,route=>route.fulfill({
-    json:{rankings:[],page:1,total:0,playable:false},
+    json:{rankings:[],page:1,total:0,playable:true},
   }));
   await page.goto('/en/games/capital-challenge');
   const leaderboard=page.getByRole('region',{name:'Game leaderboard'});
-  await expect(leaderboard.getByRole('link',{name:'Play the verified round'})).toHaveAttribute('href','/en/rankings?challenge=world');
+  await expect(leaderboard.getByRole('button',{name:'Start ranked run'})).toBeVisible();
+  await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Leaderboards'})).toHaveCount(0);
+  await page.goto('/en/rankings?challenge=world');
+  await expect(page).toHaveURL(/\/en\/games\/capital-challenge#competitive$/);
   const token='00000000-0000-4000-8000-000000000033';
   let saved=false;
   await page.route(/\/api\/game-activity(?:\?game=snake&page=1)?$/,route=>{
@@ -41,9 +44,10 @@ test('320px game entry shows a pseudonym and verified stats during a full ranked
   let listed=false;
   await page.route(/\/api\/game-ranking(?:\?game=number-sequence&page=[12])?$/,async(route)=>{
     if(route.request().method()==='GET'){
-      const secondPage=new URL(route.request().url()).searchParams.get('page')==='2';
-      return route.fulfill({json:{playable:true,page:secondPage?2:1,total:listed?51:0,rankings:listed?
-        [{place:secondPage?51:1,username:secondPage?'AnotherPlayer':'VerifiedPlayer',gamesPlayed:1,durationMs:65000,correctAnswers:5,bestScore:500}]:[]}});
+      expect(new URL(route.request().url()).searchParams.get('page')).toBe('1');
+      return route.fulfill({json:{playable:true,page:1,total:listed?73:0,
+        viewer:{alias:'Player-outside',place:listed?73:null},rankings:listed?
+          Array.from({length:50},(_,i)=>({place:i+1,username:'VerifiedPlayer-'+(i+1),gamesPlayed:1,durationMs:65000,correctAnswers:5,bestScore:500})):[]}});
     }
     const data=route.request().postDataJSON();
     expect(data.game).toBe('number-sequence');
@@ -67,16 +71,43 @@ test('320px game entry shows a pseudonym and verified stats during a full ranked
       await leaderboard.getByRole('button',{name:i===4?'Ver resultado':'Siguiente pregunta clasificatoria'}).tap();
     }
     await expect(leaderboard.getByRole('heading',{name:'Ronda verificada completada'})).toBeFocused();
-    const row=leaderboard.getByRole('listitem').filter({hasText:'VerifiedPlayer'});
+    const world=leaderboard.getByRole('list',{name:'Top 50 mundial'});
+    await expect(world.getByRole('listitem')).toHaveCount(50);
+    const row=world.getByRole('listitem').first();
     await expect(row).toContainText('Partidas jugadas');
     await expect(row).toContainText('1 min 5 s');
     await expect(row).toContainText('Aciertos');
     await expect(row).toContainText('500 pts');
-    await leaderboard.getByRole('button',{name:'Siguiente',exact:true}).tap();
-    await expect(leaderboard.getByText('Página 2/2 · 51 jugadores')).toBeVisible();
-    await expect(leaderboard.getByRole('listitem').filter({hasText:'AnotherPlayer'})).toContainText('51');
-    await leaderboard.getByRole('button',{name:'Anterior',exact:true}).tap();
-    await expect(row).toBeVisible();
+    const personal=leaderboard.getByRole('region',{name:'Tu puesto mundial'});
+    await expect(personal).toContainText('Player-outside');
+    await expect(personal).toContainText('#73');
+    await expect(world.getByText('Player-outside')).toHaveCount(0);
+    await expect(leaderboard.getByRole('button',{name:'Siguiente',exact:true})).toHaveCount(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }finally{await mobile.close();}
+});
+
+test('Snake puts world standings below the game and distinguishes an unranked player and a guest',async({page})=>{
+  const rows=Array.from({length:50},(_,i)=>({place:i+1,alias:'Player-'+(i+1),gamesPlayed:1,
+    durationMs:4200,best:50-i,correct:1,bestMoves:null}));
+  let viewer:{alias:string;place:number|null}|null={alias:'Player-7',place:7};
+  await page.route(/\/api\/ranked-play\?game=snake&locale=en&page=1$/,route=>route.fulfill({
+    json:{rankings:rows,page:1,total:60,metric:'points',playable:true,viewer},
+  }));
+  await page.goto('/en/games/snake');
+  const board=page.getByRole('region',{name:'Game leaderboard'});
+  const personal=board.getByRole('region',{name:'Your world ranking'});
+  await expect(personal).toContainText('#7');
+  await expect(board.getByRole('listitem').nth(6)).toHaveAttribute('data-viewer','true');
+  await expect(board.getByRole('list',{name:'World top 50'}).getByRole('listitem')).toHaveCount(50);
+  expect(await page.getByRole('button',{name:'Start game'}).evaluate(el=>
+    Boolean(el.compareDocumentPosition(document.getElementById('competitive')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  viewer={alias:'Player-unranked',place:null};
+  await page.reload();
+  await expect(personal).toContainText('Player-unranked');
+  await expect(personal).toContainText('Not ranked yet');
+  viewer=null;
+  await page.reload();
+  await expect(personal.getByRole('link',{name:'Sign in to see your position'})).toHaveAttribute('href','/en/account');
+  await expect(personal).not.toContainText('Player-unranked');
 });

@@ -1,7 +1,9 @@
 import { createHmac } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { currentUser } from '@/lib/server/auth';
+import { currentUser,sessionIdentity } from '@/lib/server/auth';
+import { gameStandingsSql } from '@/lib/games/standings-sql';
+import type { PersonalStanding } from '@/lib/games/leaderboard';
 import { db } from '@/lib/server/db';
 import { apiResult, readBody } from '@/lib/server/http';
 import { rankedPlayEngines } from '@/lib/server/ranked-play';
@@ -44,11 +46,12 @@ export async function GET(request:NextRequest) {
   const sql=db(), metric=rankedPlayEngines[game].metric;
   if(!sql)return apiResult({rankings:[],total:0,page:1,metric,playable:false});
   try {
-    const [value]=await sql`select public.get_ranked_play_leaderboard(${game},${locale.data},${metric},${page.data}) as listing`;
-    const listing=value.listing as {total:number;page:number;rows:Record<string,unknown>[]};
+    const {identity,unavailable:sessionUnavailable}=await sessionIdentity();
+    const [value]=await sql.query(gameStandingsSql,[game,metric,page.data,identity?.id??null]);
+    const listing=value.listing as {total:number;page:number;rows:Record<string,unknown>[];viewer:PersonalStanding|null};
     const rankings:RankedPlayRow[]=listing.rows.map(r=>({alias:String(r.alias),place:Number(r.place),gamesPlayed:Number(r.games_played),
       durationMs:Number(r.duration_ms),best:Number(r.best),correct:Number(r.correct),bestMoves:r.best_moves===null?null:Number(r.best_moves)}));
-    return apiResult({rankings,total:Number(listing.total),page:Number(listing.page),metric,playable:Boolean(process.env.COMPETITION_SECRET)});
+    return apiResult({rankings,total:Number(listing.total),page:Number(listing.page),viewer:listing.viewer,sessionUnavailable,metric,playable:Boolean(process.env.COMPETITION_SECRET)});
   } catch {return apiResult({error:'unavailable'},503);}
 }
 

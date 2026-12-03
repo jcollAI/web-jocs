@@ -4,36 +4,36 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Shield, Trophy } from 'lucide-react';
-import { GAME_LEADERBOARD_LIMIT, GAME_RANKED_ROUNDS, gameRankingMode, type GameRankingRow, type GameQuizFeedback, type GameQuizView } from '@/lib/games/leaderboard';
+import { GAME_RANKED_ROUNDS, gameRankingMode, type GameRankingRow, type GameQuizFeedback, type GameQuizView, type StandingsMeta } from '@/lib/games/leaderboard';
 import { pagePath, say, type Locale } from '@/lib/i18n';
+import { PersonalStanding } from './personal-standing';
+import { RankedSession } from './connected';
 import { formatDuration } from './game-activity';
 
 type Input={action:'start'}|({action:'answer';run:string;round:number}&({choice:number}|{guess:string}|{order:number[]}));
-type Listing={status:'loading'|'unavailable'|'ready';rows:GameRankingRow[];rankedRound?:boolean;page:number;total:number};
+type Listing=StandingsMeta & {status:'loading'|'unavailable'|'ready';rows:GameRankingRow[];rankedRound?:boolean};
 
 export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
   const t=(en:string,es:string)=>say(locale,en,es);
   const mode=gameRankingMode(gameId);
-  const [listing,setListing]=useState<Listing>({status:'loading',rows:[],page:1,total:0});
+  const [listing,setListing]=useState<Listing>({status:'loading',rows:[]});
   const [view,setView]=useState<GameQuizView>();
   const [feedback,setFeedback]=useState<GameQuizFeedback>();
   const [error,setError]=useState<string>();
   const [busy,setBusy]=useState(false);
   const [guess,setGuess]=useState('');
   const [order,setOrder]=useState<number[]>([]);
-  const [loadingPage,setLoadingPage]=useState(false);
-  const pagesBusy=useRef(false);
   const busyRef=useRef(false);
   const resultRef=useRef<HTMLHeadingElement>(null);
   const endpoint='/api/game-ranking';
 
-  const refresh=useCallback(async(signal?:AbortSignal,page=1)=>{
+  const refresh=useCallback(async(signal?:AbortSignal)=>{
     try{
-      const response=await fetch(endpoint+'?game='+encodeURIComponent(gameId)+'&page='+page,{signal,cache:'no-store'});
+      const response=await fetch(endpoint+'?game='+encodeURIComponent(gameId)+'&page=1',{signal,cache:'no-store'});
       const data=response.ok?await response.json():undefined;
       if(!signal?.aborted)setListing(data&&Array.isArray(data.rankings)?
-        {status:'ready',rows:data.rankings,rankedRound:data.playable===true,page:data.page,total:data.total}:{status:'unavailable',rows:[],page:1,total:0});
-    }catch{if(!signal?.aborted)setListing({status:'unavailable',rows:[],page:1,total:0});}
+        {status:'ready',rows:data.rankings,rankedRound:data.playable===true,viewer:data.viewer,sessionUnavailable:data.sessionUnavailable}:{status:'unavailable',rows:[]});
+    }catch{if(!signal?.aborted)setListing({status:'unavailable',rows:[]});}
   },[gameId]);
 
   useEffect(()=>{
@@ -61,15 +61,6 @@ export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
     finally{busyRef.current=false;setBusy(false);}
   }
 
-  async function changePage(page:number){
-    if(pagesBusy.current)return;
-    pagesBusy.current=true;setLoadingPage(true);
-    try{await refresh(undefined,page);}
-    finally{pagesBusy.current=false;setLoadingPage(false);}
-  }
-  const lastPage=Math.max(1,Math.ceil(listing.total/GAME_LEADERBOARD_LIMIT));
-
-
   return <section className="prose-panel game-leaderboard" aria-labelledby="game-ranking-title" id="competitive">
     <h2 id="game-ranking-title"><Trophy size={21} aria-hidden="true"/> {t('Game leaderboard','Clasificación del juego')}</h2>
     {!mode?<p>{t('Public rankings are not available for this game yet. Practice results stay separate.','Este juego todavía no tiene clasificación pública. Los resultados de práctica se guardan por separado.')}</p>:
@@ -79,32 +70,9 @@ export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
         {listing.status==='loading'?<p role="status">{t('Loading verified scores…','Cargando puntuaciones verificadas…')}</p>:
           listing.status==='unavailable'?<p role="status">{t('Online scores are currently unavailable. You can still practice above.','Las puntuaciones en línea no están disponibles ahora. Puedes seguir practicando arriba.')}</p>:
           <>
-            {listing.rows.length===0?<p>{t('No public scores yet.','Todavía no hay puntuaciones públicas.')}</p>:
-              <ol className="game-ranking-list" start={(listing.page-1)*GAME_LEADERBOARD_LIMIT+1} aria-busy={loadingPage}>{listing.rows.map((row)=><li key={row.username}>
-                <span className="game-ranking-position" aria-label={t('Rank','Puesto')+' '+row.place}>{row.place}</span>
-                <div><strong className="game-ranking-name">{row.username}</strong>
-                  <dl>
-                    <div><dt>{t('Best score','Mejor puntuación')}</dt><dd>{row.bestScore.toLocaleString(locale)} pts</dd></div>
-                    <div><dt>{t('Games played','Partidas jugadas')}</dt><dd>{row.gamesPlayed.toLocaleString(locale)}</dd></div>
-                    <div><dt>{t('Time played','Tiempo jugado')}</dt><dd>{formatDuration(row.durationMs)}</dd></div>
-                    <div><dt>{t('Correct answers','Aciertos')}</dt><dd>{row.correctAnswers.toLocaleString(locale)}</dd></div>
-                  </dl>
-                </div>
-              </li>)}</ol>}
-            {listing.total>0&&<div className="row game-ranking-pagination" aria-label={t('Leaderboard pages','Páginas de la clasificación')}>
-              <button className="btn secondary" type="button" disabled={loadingPage||listing.page===1} onClick={()=>void changePage(listing.page-1)}>
-                {t('Previous','Anterior')}
-              </button>
-              <span role="status">{t('Page','Página')} {listing.page}/{lastPage} · {listing.total.toLocaleString(locale)} {t('players','jugadores')}</span>
-              <button className="btn secondary" type="button" disabled={loadingPage||listing.page===lastPage} onClick={()=>void changePage(listing.page+1)}>
-                {t('Next','Siguiente')}
-              </button>
-            </div>}
-
             <p>{t('Sign in to enter a verified round. Practice scores do not count in this competitive leaderboard.','Inicia sesión para jugar una ronda verificada. Los resultados de práctica no cuentan en esta clasificación competitiva.')}</p>
-            {mode!=='quiz'?<Link className="btn primary" href={pagePath(locale,'rankings')+'?challenge='+mode}>
-              <Shield size={16} aria-hidden="true"/>{t('Play the verified round','Jugar la ronda verificada')}
-            </Link>:listing.rankedRound&&!view?<button className="btn primary" type="button" disabled={busy} onClick={()=>void send({action:'start'})}>
+            {mode!=='quiz'?listing.rankedRound&&<RankedSession challenge={mode} locale={locale} available onComplete={()=>void refresh()}/>
+            :listing.rankedRound&&!view?<button className="btn primary" type="button" disabled={busy} onClick={()=>void send({action:'start'})}>
               <Shield size={16} aria-hidden="true"/>{t('Start today’s verified round','Empezar la ronda verificada de hoy')}
             </button>:null}
             {error&&<p role="status" className="error-text">{error==='signin'?t('Sign in to play a verified round.','Inicia sesión para jugar una ronda verificada.'):
@@ -153,6 +121,20 @@ export function GameLeaderboard({locale,gameId}:{locale:Locale;gameId:string}){
                   <button className="option" key={index} type="button" disabled={busy}
                     onClick={()=>void send({action:'answer',run:view.id,round:view.round,choice:index})}>{choice[locale]}</button>)}</div></>}
             </div>)}
+            <PersonalStanding locale={locale} viewer={listing.viewer} sessionUnavailable={listing.sessionUnavailable}/>
+            <h3>{t('World top 50','Top 50 mundial')}</h3>
+            {listing.rows.length===0?<p>{t('No public scores yet.','Todavía no hay puntuaciones públicas.')}</p>:
+              <ol className="game-ranking-list" aria-label={t('World top 50','Top 50 mundial')}>{listing.rows.map((row)=><li key={row.username} data-viewer={listing.viewer?.alias===row.username ? true : undefined}>
+                <span className="game-ranking-position" aria-label={t('Rank','Puesto')+' '+row.place}>{row.place}</span>
+                <div><strong className="game-ranking-name">{row.username}</strong>
+                  <dl>
+                    <div><dt>{t('Best score','Mejor puntuación')}</dt><dd>{row.bestScore.toLocaleString(locale)} pts</dd></div>
+                    <div><dt>{t('Games played','Partidas jugadas')}</dt><dd>{row.gamesPlayed.toLocaleString(locale)}</dd></div>
+                    <div><dt>{t('Time played','Tiempo jugado')}</dt><dd>{formatDuration(row.durationMs)}</dd></div>
+                    <div><dt>{t('Correct answers','Aciertos')}</dt><dd>{row.correctAnswers.toLocaleString(locale)}</dd></div>
+                  </dl>
+                </div>
+              </li>)}</ol>}
           </>}
       </>}
   </section>;

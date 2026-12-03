@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowDownToLine, CircleUserRound, Compass, Flame, Gamepad2, Globe2, Heart, House, LayoutGrid, Menu, Moon, Search, Settings, Sun, Trophy, X, ChevronDown } from 'lucide-react';
+import { ArrowDownToLine, CircleUserRound, Compass, Flame, Gamepad2, Globe2, Heart, House, LayoutGrid, Menu, Moon, Search, Settings, Sun, X, ChevronDown } from 'lucide-react';
 import { brand } from '@/lib/brand';
 import { categories, categoryIds, categoryPath, games, gamePath } from '@/lib/catalog';
 import { langName, pagePath, say, sectionFromPath, type Locale, type Section } from '@/lib/i18n';
@@ -38,8 +38,7 @@ export function Shell({ locale, children, connected = false }: { locale: Locale;
     { key: 'games', label: t('All games','Todos los juegos'), icon: Gamepad2 },
     { key: 'categories', label: t('Categories','Categorías'), icon: LayoutGrid },
     { key: 'daily', label: t('Daily challenges','Retos diarios'), short: t('Daily','Retos'), icon: Flame },
-    { key: 'rankings', label: t('Leaderboards','Clasificaciones'), short: t('Ranks','Clasificación'), icon: Trophy },
-    { key: 'favorites', label: t('Favorites','Favoritos'), icon: Heart },
+    { key: 'favorites', label: t('Favorites','Favoritos'), short: t('Saved','Favoritos'), icon: Heart },
     { key: 'profile', label: t('My profile','Mi perfil'), short: t('Profile','Perfil'), icon: CircleUserRound },
     { key: 'settings', label: t('Settings','Ajustes'), icon: Settings },
   ] satisfies { key?: Section; label: string; short?: string; icon: typeof House }[];
@@ -69,7 +68,7 @@ export function Shell({ locale, children, connected = false }: { locale: Locale;
   }, []);
 
   function navigation(mobile = false) {
-    const visible = mobile ? menuItems.filter((item) => [undefined, 'games', 'daily', 'rankings', 'profile'].includes(item.key)) : menuItems;
+    const visible = mobile ? menuItems.filter((item) => [undefined, 'games', 'daily', 'favorites', 'profile'].includes(item.key)) : menuItems;
     return visible.map(({ key, label, short, icon: Icon }) => (
       <Link key={key ?? 'home'} href={pagePath(locale, key)} aria-current={active(key) ? 'page' : undefined}
         className={active(key) ? 'active' : ''} onClick={() => setMenu(false)}>

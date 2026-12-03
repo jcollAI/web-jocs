@@ -1,7 +1,9 @@
 import { createHmac } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { currentUser } from '@/lib/server/auth';
+import { currentUser,sessionIdentity } from '@/lib/server/auth';
+import { quizStandingsSql } from '@/lib/games/standings-sql';
+import type { PersonalStanding } from '@/lib/games/leaderboard';
 import { db, databaseConfigured } from '@/lib/server/db';
 import { apiResult, readBody } from '@/lib/server/http';
 import { GAME_RANKED_ROUNDS, gameRankingMode, type GameRankingRow, type GameQuizView } from '@/lib/games/leaderboard';
@@ -45,13 +47,14 @@ export async function GET(request:NextRequest){
   if(!page.success)return apiResult({error:'invalid'},400);
   if(!databaseConfigured())return apiResult({error:'unavailable'},503);
   try{
-    const [result]=await db()!`select public.get_game_leaderboard(${game.data},${mode==='quiz'?null:mode},${page.data}) as listing`;
+    const {identity,unavailable:sessionUnavailable}=await sessionIdentity();
+    const [result]=await db()!.query(quizStandingsSql,[game.data,mode==='quiz'?null:mode,page.data,identity?.id??null]);
     if(!result?.listing)return apiResult({error:'unavailable'},503);
-    const listing=result.listing as {total:number;page:number;rows:Record<string,unknown>[]};
+    const listing=result.listing as {total:number;page:number;rows:Record<string,unknown>[];viewer:PersonalStanding|null};
     const rankings:GameRankingRow[]=listing.rows.map((row)=>({place:Number(row.place),username:String(row.username),
       gamesPlayed:Number(row.games_played),durationMs:Number(row.duration_ms),
       correctAnswers:Number(row.correct_answers),bestScore:Number(row.best_score)}));
-    return apiResult({rankings,total:Number(listing.total),page:Number(listing.page),playable:mode==='quiz'&&Boolean(process.env.COMPETITION_SECRET)});
+    return apiResult({rankings,total:Number(listing.total),page:Number(listing.page),viewer:listing.viewer,sessionUnavailable,playable:Boolean(process.env.COMPETITION_SECRET)});
   }catch{return apiResult({error:'unavailable'},503);}
 }
 

@@ -72,7 +72,7 @@ test('registration, email sign-in, guest import, private progress and verified r
   expect((await page.request.get('/en/admin')).status()).toBe(404);
   const unauthorized=await page.request.post('/api/competition',{headers:{Origin:app},data:{action:'start',challenge:'world',score:999999}});
   expect(unauthorized.status()).toBe(400);
-  await page.goto('/en/rankings');
+  await page.goto('/en/rankings?challenge=world');
   const started=page.waitForResponse((response)=>response.url().endsWith('/api/competition')&&response.request().method()==='POST');
   await page.getByRole('button',{name:'Start ranked run'}).click();
   const data=await (await started).json();
@@ -86,7 +86,7 @@ test('registration, email sign-in, guest import, private progress and verified r
   }
   await expect(page.getByText(/Verified score · \d+ \/ 500/)).toBeVisible();
   await page.reload();
-  await expect(page.getByText(alias!,{exact:true})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Your world ranking'}).getByText(alias!,{exact:true})).toBeVisible();
   await expect(page.getByText(username,{exact:true})).toHaveCount(0);
   await page.goto('/en/account');
   const promise=page.waitForEvent('download');

@@ -433,3 +433,9 @@ button.rank-cell:focus-visible{outline:2px solid #a68dff;outline-offset:1px;z-in
 .rank-orb-target,.rank-orb-player{position:absolute;display:block;transform:translateX(-50%);border-radius:999px}
 .rank-orb-target{height:5px;width:13%;background:#76e5ba;bottom:22%}
 .rank-orb-player{height:16px;width:16px;background:#d3afff;bottom:26%;left:35%}
+
+
+.personal-standing { border: 1px solid var(--border); border-inline-start: 3px solid var(--violet); padding: .8rem 1rem; margin-block: 1rem; border-radius: 9px; background: var(--raised); overflow-wrap: anywhere; }
+.personal-standing h3, .personal-standing p { margin: 0; }
+.personal-standing h3 { margin-bottom: .35rem; }
+.game-ranking-list li[data-viewer="true"] { border-color: var(--violet); }

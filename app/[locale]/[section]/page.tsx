@@ -1,18 +1,17 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { ArrowRight, LockKeyhole, ShieldCheck, Trophy } from 'lucide-react';
+import { notFound,redirect } from 'next/navigation';
+import { ArrowRight, LockKeyhole, ShieldCheck } from 'lucide-react';
 import { brand } from '@/lib/brand';
 import { categoryIds, categories, categoryPath, gameById, gamePath, games } from '@/lib/catalog';
 import { pagePath, isLocale, say, sectionFromPath, type Locale, type Section } from '@/lib/i18n';
-import { normalize, utcDate } from '@/lib/games/random';
+import { normalize } from '@/lib/games/random';
 import { seo } from '@/lib/seo';
 import { authConfigured,currentUser } from '@/lib/server/auth';
 import { db,playerQueries,privilegedConfigured } from '@/lib/server/db';
 import { signOut } from '@/lib/server/account-actions';
 import { moderateReport } from '@/lib/server/moderation';
-import { periodStart, rankedChallenges, rankPeriods, type RankPeriod, type RankedChallenge } from '@/lib/server/ranked';
 import { CategoryList, DailyCards, DailyClock, GameGrid, PersonalStats, Preferences, Shelf } from '@/components/catalog-ui';
-import { AccountData, AccountForm, Feedback, ProfileForm, RankedSession } from '@/components/connected';
+import { AccountData, AccountForm, Feedback, ProfileForm } from '@/components/connected';
 import { EmptyState } from '@/components/shell';
 import { Duels } from '@/components/duels';
 
@@ -66,7 +65,7 @@ export default async function SectionPage({params,searchParams}:Props){
   if(key==='daily')return <>{intro(t('Five daily challenges, refreshed at 00:00 UTC.','Cinco retos diarios que se renuevan a las 00:00 UTC.'))}
     <DailyClock locale={locale}/><section className="home-section"><DailyCards locale={locale}/></section>
     {privilegedConfigured()&&<section className="prose-panel"><h2>{t('Compete online','Compite en línea')}</h2><p>{t('Play a server-verified set of football or capital-city questions.','Juega una ronda de fútbol o capitales con verificación en el servidor.')}</p>
-      <Link className="btn secondary" href={pagePath(locale,'rankings')}>{t('Open leaderboards','Abrir clasificaciones')}</Link></section>}</>;
+      <div className="row">{(['football-journey','capital-challenge'] as const).map(id=><Link className="btn secondary" key={id} href={gamePath(locale,gameById(id)!)+'#competitive'}>{gameById(id)!.title[locale]}</Link>)}<Link className="btn secondary" href={pagePath(locale,'duels')}>{t('Challenge a friend','Reta a un amigo')}</Link></div></section>}</>;
   if(key==='favorites')return <>{intro(t('Your saved games.','Tus juegos guardados.'))}<Shelf locale={locale} shelf="favorites"/></>;
   if(key==='settings')return <>{intro()}<Preferences locale={locale}/></>;
   if(key==='profile'){
@@ -82,27 +81,9 @@ export default async function SectionPage({params,searchParams}:Props){
   }
   if(key==='rankings'){
     const selected=str(query.challenge);
-    const challenge:RankedChallenge=selected==='football'?'football':'world';
-    const requested=str(query.period);
-    const period=rankPeriods.find((item)=>item===requested)??'daily';
-    const sql=privilegedConfigured()?db():null;
-    const listed=sql?await sql`select * from public.get_ranked_leaderboard(${challenge},${periodStart(period,utcDate())})`
-      .then((data)=>({data,error:false}),()=>({data:[],error:true})):undefined;
-    const scores=(listed?.data??[]) as {username:string;avatar:string;score:number;duration_ms:number;played_on:string}[];
-    const path=pagePath(locale,'rankings');
-    const periodNames:Record<RankPeriod,string>={daily:t('Today','Hoy'),weekly:t('This week','Esta semana'),monthly:t('This month','Este mes'),all:t('All time','Histórico')};
-    return <>{intro(t('Verified football and geography scores under automatically generated aliases.','Puntuaciones verificadas de fútbol y geografía con alias generados automáticamente.'))}
-      {sql&&<><div className="row">{rankedChallenges.map((item)=><Link className={'btn '+(item===challenge?'primary':'secondary')} key={item}
-        aria-current={item===challenge?'page':undefined} href={path+'?challenge='+item+'&period='+period}>{item==='football'?t('Football','Fútbol'):t('World capitals','Capitales del mundo')}</Link>)}</div>
-        <section className="prose-panel"><h2><Trophy size={21} style={{display:'inline'}}/> {t('Leaderboard','Clasificación')}</h2>
-          <div className="row">{rankPeriods.map((item)=><Link key={item} aria-current={item===period?'page':undefined}
-            className={'btn '+(item===period?'primary':'secondary')} href={path+'?challenge='+challenge+'&period='+item}>{periodNames[item]}</Link>)}</div>
-          {listed?.error?<p role="status">{t('Scoreboard is temporarily unavailable.','La clasificación está temporalmente indisponible.')}</p>:
-            scores.length?<ol className="leaderboard-list">{scores.map((score,i)=><li key={score.username}><span>{i+1}</span><span>{score.username}</span><strong>{score.score} pts</strong></li>)}</ol>:
-            <p style={{marginTop:12}}>{t('No published scores for this period yet.','Aún no hay puntuaciones públicas en este periodo.')}</p>}
-        </section></>}
-      <RankedSession key={challenge} locale={locale} challenge={challenge} available={Boolean(sql)}/>
-      {sql&&<div className="prose-panel"><Link href={pagePath(locale,'duels')} className="text-link">{t('Challenge a friend','Reta a un amigo')}<ArrowRight size={16}/></Link></div>}</>;
+    if(selected==='football'||selected==='world')return redirect(gamePath(locale,
+      gameById(selected==='football'?'football-journey':'capital-challenge')!)+'#competitive');
+    return redirect(pagePath(locale,'games'));
   }
   if(key==='account'){
     if(!authConfigured())return <>{intro()}<div className="prose-panel"><LockKeyhole size={23}/><p>{t('Account sign-in is unavailable in this guest preview. Favorites and practice records are saved locally.','El acceso a cuentas no está disponible en esta vista previa. Los favoritos y récords se guardan en este dispositivo.')}</p>

@@ -123,7 +123,7 @@ export function Feedback({locale,game,ready}:{locale:Locale;game?:string;ready:b
 }
 
 type RankedInput={action:'start';challenge:RankedChallenge}|{action:'answer';run:string;round:number;value:string};
-export function RankedSession({locale,challenge,available}:{locale:Locale;challenge:RankedChallenge;available:boolean}){
+export function RankedSession({locale,challenge,available,onComplete}:{locale:Locale;challenge:RankedChallenge;available:boolean;onComplete?:()=>void}){
   const t=tFor(locale);
   const [view,setView]=useState<RankedView>();
   const [answer,setAnswer]=useState('');
@@ -137,7 +137,7 @@ export function RankedSession({locale,challenge,available}:{locale:Locale;challe
     try{
       const response=await fetch('/api/competition',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       const result=await response.json();
-      if(response.ok){setAnswer('');setView(result.view);setFeedback(result.feedback);}
+      if(response.ok){setAnswer('');setView(result.view);setFeedback(result.feedback);if(result.view?.state==='complete')onComplete?.();}
       else if(response.status===401)setMessage(t('Sign in to enter a leaderboard run.','Inicia sesión para competir.'));
       else if(result.error==='fast')setMessage(t('Wait a moment before answering.','Espera un momento antes de responder.'));
       else setMessage(t('The competition request failed.','No se pudo procesar la solicitud.'));

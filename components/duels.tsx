@@ -1,5 +1,7 @@
 'use client';
 
+import { gameById,gamePath } from '@/lib/catalog';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { Clipboard, UsersRound } from 'lucide-react';
@@ -38,7 +40,7 @@ export function Duels({locale,invitation}:{locale:Locale;invitation?:string}){
       <h2><UsersRound size={21} style={{display:'inline'}}/> {room.challenge==='world'?t('World capitals duel','Duelo de capitales'):t('Football duel','Duelo de fútbol')}</h2>
       <p>{room.utc_day} UTC · {room.expired?t('Expired','Caducado'):room.joined?t('Two players joined','Dos jugadores en la sala'):t('Waiting for your opponent','Esperando al oponente')}</p>
       <div className="row">
-        {!room.expired&&<Link className="btn primary" href={pagePath(locale,'rankings')+'?challenge='+room.challenge}>{t('Play the ranked round','Jugar la ronda clasificatoria')}</Link>}
+        {!room.expired&&<Link className="btn primary" href={gamePath(locale,gameById(room.challenge==='football'?'football-journey':'capital-challenge')!)+'#competitive'}>{t('Play the ranked round','Jugar la ronda clasificatoria')}</Link>}
         <button className="btn secondary" type="button" disabled={busy} onClick={()=>void send({action:'view',code:room.code})}>{t('Refresh scores','Actualizar puntuaciones')}</button>
         {!room.expired&&!room.joined&&room.seat==='host'&&<button className="btn secondary" type="button" onClick={async()=>{
           const url=new URL(path+'?code='+room.code,window.location.origin).href;
