@@ -1,0 +1,208 @@
+diff --git a/.gitignore b/.gitignore
+index 9252c3d..63899e8 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -12,7 +12,7 @@ playwright-report/
+ next-env.d.ts
+ supabase/.temp/
+ supabase/.branches/
+-public/art/covers/
++public/art/generated-covers/
+ 
+ .open-next/
+ .wrangler/
+diff --git a/app/globals.css b/app/globals.css
+index 9db68d4..de10c1a 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -439,3 +439,8 @@ button.rank-cell:focus-visible{outline:2px solid #a68dff;outline-offset:1px;z-in
+ .personal-standing h3, .personal-standing p { margin: 0; }
+ .personal-standing h3 { margin-bottom: .35rem; }
+ .game-ranking-list li[data-viewer="true"] { border-color: var(--violet); }
++
++/* Daily targets reconstructed from the public bilingual release. */
++.daily-cover { flex: 0 0 44px; width: 44px; height: 44px; object-fit: cover; border-radius: 8px; }
++.daily-card .daily-goal { color: var(--text); }
++.daily-card:focus-visible { outline: 2px solid var(--violet); outline-offset: 3px; }
+diff --git a/components/catalog-ui.tsx b/components/catalog-ui.tsx
+index b478e6d..582a2cc 100644
+--- a/components/catalog-ui.tsx
++++ b/components/catalog-ui.tsx
+@@ -87,13 +87,13 @@ export function DailyCards({ locale }: { locale: Locale }) {
+       <span>{doneToday}/{challenges.length} {say(locale,'completed','completados')}</span>
+     </div>
+     <ul className="daily-grid">{challenges.map((challenge) => {
+-      const Icon = icons[challenge.icon];
+       const game = gameById(challenge.gameId)!;
+       const done = completed.has(game.id);
+       return <li key={challenge.id}><Link href={gamePath(locale,game) + '?mode=daily'} className="daily-card"
+         style={{ '--accent': categories[challenge.icon].color } as React.CSSProperties}>
+-        <span className="daily-icon" aria-hidden="true"><Icon size={22} /></span>
++        <Image className="daily-cover" src={gameCover(game) + '?v=3'} alt="" width={720} height={448} unoptimized/>
+         <span className="daily-details"><strong>{challenge.title[locale]}</strong><small>{game.title[locale]}</small>
++          <small className="daily-goal">{challenge.goal[locale]}</small>
+           <span className={done ? 'daily-state is-done' : 'daily-state'}>{done && <Check size={12} aria-hidden="true"/>}
+             {done ? say(locale,'Played today','Jugado hoy') : say(locale,'Play challenge','Jugar al reto')}
+           </span>
+diff --git a/lib/catalog.ts b/lib/catalog.ts
+index e39fade..bacace8 100644
+--- a/lib/catalog.ts
++++ b/lib/catalog.ts
+@@ -70,9 +70,9 @@ export const gamePath = (locale: Locale, entry: Game) => pagePath(locale, 'games
+ export const categoryPath = (locale: Locale, id: Category) => pagePath(locale, 'categories', categories[id].slug[locale]);
+ 
+ export const challenges = [
+-  { id: 'world', gameId: 'flag-master', title: b('World Daily', 'Mundo Diario'), icon: 'geography' },
+-  { id: 'football', gameId: 'football-journey', title: b('Football Daily', 'Fútbol Diario'), icon: 'sports' },
+-  { id: 'word', gameId: 'daily-word', title: b('Word Daily', 'Palabra Diaria'), icon: 'words' },
+-  { id: 'brain', gameId: 'sudoku', title: b('Brain Daily', 'Lógica Diaria'), icon: 'logic' },
+-  { id: 'speed', gameId: 'reaction-test', title: b('Speed Daily', 'Velocidad Diaria'), icon: 'arcade' },
++  { id: 'world', gameId: 'flag-master', title: b('World Daily', 'Mundo Diario'), goal: b('Recognize five flags', 'Reconoce cinco banderas'), icon: 'geography' },
++  { id: 'football', gameId: 'football-journey', title: b('Football Daily', 'Fútbol Diario'), goal: b('Name players from their clubs', 'Adivina jugadores por sus clubes'), icon: 'sports' },
++  { id: 'word', gameId: 'daily-word', title: b('Word Daily', 'Palabra Diaria'), goal: b('Guess the five-letter word', 'Adivina la palabra de cinco letras'), icon: 'words' },
++  { id: 'brain', gameId: 'sudoku', title: b('Brain Daily', 'Lógica Diaria'), goal: b('Solve today’s Sudoku', 'Resuelve el sudoku de hoy'), icon: 'logic' },
++  { id: 'speed', gameId: 'reaction-test', title: b('Speed Daily', 'Velocidad Diaria'), goal: b('Tap when the signal turns green', 'Pulsa cuando la señal cambie a verde'), icon: 'arcade' },
+ ] as const;
+diff --git a/package.json b/package.json
+index 9221b53..cb2d4f7 100644
+--- a/package.json
++++ b/package.json
+@@ -14,9 +14,10 @@
+     "test": "node --import tsx --test tests/unit/*.test.ts",
+     "test:e2e": "playwright test",
+     "covers": "node --import tsx scripts/build-covers.ts",
+-    "predev": "npm run covers",
+-    "prebuild": "npm run covers",
+-    "pretest": "npm run covers",
++    "covers:verify": "node --import tsx scripts/verify-covers.ts",
++    "predev": "npm run covers:verify",
++    "prebuild": "npm run covers:verify",
++    "pretest": "npm run covers:verify",
+     "cf:build": "ENABLE_INDEXING=false KIVORRA_CF_PREVIEW_ASSETS=1 opennextjs-cloudflare build",
+     "cf:local": "wrangler dev --local --ip 127.0.0.1",
+     "cf:check": "wrangler deploy --dry-run",
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+new file mode 100644
+index 0000000..0e6f326
+--- /dev/null
++++ b/recovery/STATUS.md
+@@ -0,0 +1,8 @@
++# Public Kivorra recovery (not a release)
++
++This is an isolated reconstruction from the previously verified comparison base, not the exact source of the active deployment. Do not deploy it.
++
++- The 36 checked-in covers are the exact bytes served publicly by Kivorra. SHA-256 verification is part of development, build and test. The old illustrative generator writes to a separate ignored folder and cannot overwrite these files.
++- The five daily challenge cards restore their cover and goal text in English and Spanish. The existing game IDs, `?mode=daily` routes, daily seed selection and ranking implementation are unchanged.
++- Verify parity against fresh captures of the public /en/daily and /es/retos pages with check-daily-parity.py. This checks links, covers, titles and goals, not timing or score logic.
++- Still pending before any replacement: broader Capital/Flag geography pools, Player Radar career catalog, world map parity, validated guest/mobile play, isolated signed-in/Neon regression and user approval.
+diff --git a/recovery/check-daily-parity.py b/recovery/check-daily-parity.py
+new file mode 100644
+index 0000000..771e4a9
+--- /dev/null
++++ b/recovery/check-daily-parity.py
+@@ -0,0 +1,28 @@
++"""Compare the five public daily cards with a local reconstruction; no writes to the site."""
++from html import unescape
++from pathlib import Path
++from urllib.request import Request,urlopen
++import re,sys
++
++origin=sys.argv[1]
++def cards(html):
++    grid=re.search(r'<ul class="daily-grid">(.*?)</ul>',html,re.S).group(1)
++    result=[]
++    for item in re.findall(r'<li[^>]*>(.*?)</li>',grid,re.S):
++        link=unescape(re.search(r'<a[^>]*href="([^"]+)"',item).group(1))
++        image=unescape(re.search(r'<img[^>]*src="([^"]+)"',item).group(1))
++        title=unescape(re.search(r'<strong>([^<]+)',item).group(1))
++        goal=unescape(re.search(r'<small class="daily-goal">([^<]+)',item).group(1))
++        result.append((link,image,title,goal))
++    assert len(result)==5,result
++    assert len({i[0] for i in result})==5
++    return result
++
++fixtures=Path(sys.argv[2])
++for lang,route in [('en','/en/daily'),('es','/es/retos')]:
++    with urlopen(Request(origin+route,headers={'User-Agent':'Mozilla/5.0'}),timeout=45) as response:
++        assert response.status==200
++        got=cards(response.read().decode())
++    expected=cards((fixtures/f'live-daily-{lang}.html').read_text())
++    assert got==expected,(lang,got,expected)
++    print(f'{lang}: 5/5 original goals, covers and daily-mode links match public HTML')
+diff --git a/recovery/cover-sha256.json b/recovery/cover-sha256.json
+new file mode 100644
+index 0000000..1d28741
+--- /dev/null
++++ b/recovery/cover-sha256.json
+@@ -0,0 +1,38 @@
++{
++  "football-journey": "2e34fe36812b1e7251147a3ecd45bcda243b39040c9db8f37f9401c15c219bef",
++  "starting-eleven": "db1fdffb66ae9e7c821a5e90d41975ebcab1a310464b00d1b9ce437eb680dbbe",
++  "football-grid": "2981b7b108578caf6cf50e093bf00c971d3e80074269d2546e7c13eac290ddda",
++  "football-higher-lower": "9f53bfff581b3a4612c1696fd144e52e4f874e17e2c83811e8406d59ce948e78",
++  "guess-the-player": "bff90fda9b2695c29463b85ec8665702853d000d66dfba26add7f1b01b951fc7",
++  "flag-master": "d4ec755e65363a5ca6ace42c99aedd09b831a55818646dc4944d967ddc39175f",
++  "country-shape": "6efea9ee5fc0e82a67b2bf2534444a8436bffc9a2bbc32d59d1a248335be9e74",
++  "capital-challenge": "713d2d0632ba9f1ca82034122f0b64184c90b95d65308cda3b548b14e5be0aee",
++  "map-finder": "5a486c50ff2cdd788c8144ca512e9fdb501a3968dd269e2b46c28d6cbab7f362",
++  "population-battle": "d2231221f0075a40a23823b489a7abb3963a4d89745425d398de32e88e39779d",
++  "daily-word": "035a45a2ec74552ea51528a53d336b6220e706915877d89d11363c72f1de555c",
++  "hangman": "e2762fc6e97ae741f17893567f374529dec5e6a4f0345c3c3d0e5935ba06cc14",
++  "word-search": "188dc6549e20a00d2a842c22575b876c62237e79b6269630aad13d7acd107ca4",
++  "crossword-challenge": "878fa177b267f281091e36d093e05d56b6f6d0d3179568b58ad9b19796eda96d",
++  "seven-letters": "634a152c2ac70615f9b605afcc57bf14b73137f5042bd70904af8179eea7ca0e",
++  "true-or-false": "82c8cce6609b2aa6b7a160f09a2e2ea8afa7388f7106aa9f15c54862cbd690a1",
++  "knowledge-battle": "89fcacadda147bce1d179f13c16e6e12bf899348b81def38faf83708c8baaae7",
++  "higher-or-lower": "c0f66cf93081b1f892a27fbdc3996834e18d53400853415f43379bec9264efb8",
++  "timeline": "fd0dada2f434a25df15af3b11c71b076b0bef056ce58ae8f2ed0ab3995a7253e",
++  "movie-detective": "8c33bb3f756582cd05ebe47f43e531d5426aad776d5974935e42b146b1919768",
++  "sudoku": "2fdc984e4860d1f807e1b7535242ea74b1fc99474932f065aaf500aea4b0918b",
++  "number-merge": "75fae134aad0e0841622ce77010a4817793ca047011098866912e4502ffc1135",
++  "memory-match": "78e5643f9ace0912431c3c22d43e516d1febae87484b481efaee697034e8ea97",
++  "number-sequence": "3037a3292f0cbd89be6953f057dce61f7af270f635907a96e60e561a53633eb4",
++  "puzzle-master": "d2dc909d8985a89ed2d3df58b472edb4fddfe0a6585cb1f434693281391f47a0",
++  "snake": "a1733517fdb0976919d5d3ce54dc982b29d413394b320bfc68a7bc922890c9b3",
++  "falling-blocks": "a6edece09a04d8cb9cda6288b6f3338feddefd1b296e84f9b3d473850261ee1f",
++  "reaction-test": "927bd613134d1d5f5d61a3d86ef9fd4aaf76fcf2ce7917839077ed846130fa2b",
++  "aim-challenge": "a395f195e2638eec139ed4dc4002e7ec381d622ed77d3d884f408ed6eb40ebe8",
++  "endless-jump": "343ccac7373d60bdd5dfd2ba432a105060388d03ecc6d00d87fb0af7ccad5d7e",
++  "orbit-logic": "bf585fe600347e7187f849192715ba46989d24fa11f5f7b31913a4fb8bf62ccc",
++  "element-lab": "3a71d01d6ca69ac42fb05cb10111f9f1002298052a3720f536686d984e443087",
++  "deep-earth": "4fd684f92abb83916faa68cbb903e4a02c1ae9de56d6fef1249789ec38f6b100",
++  "world-cup-vault": "5002deba456c6721d727e99cf0d1c090436efeee60037be9933b0588fec35df4",
++  "touchline-rivals": "19889549a89ac26e1a55206e9bd77548b91519b36fc2a51fbf1a1fc3f773bb2a",
++  "player-radar": "50524d0d889a78674c2e38c2ccae301a554b5e98d4fb1afe4229118faccae768"
++}
+diff --git a/scripts/build-covers.ts b/scripts/build-covers.ts
+index 3000d2c..9b4a09e 100644
+--- a/scripts/build-covers.ts
++++ b/scripts/build-covers.ts
+@@ -37,7 +37,7 @@ const sky = (n:number,ink:string) => Array.from({length:15},(_,i)=>{
+ }).join('');
+ 
+ async function build() {
+-  const folder='public/art/covers';
++  const folder='public/art/generated-covers';
+   await mkdir(folder,{recursive:true});
+   if (Object.keys(designs).length!==games.length) throw new Error('Every game needs a cover design');
+   await Promise.all(games.map(async ({id},index)=>{
+diff --git a/scripts/verify-covers.ts b/scripts/verify-covers.ts
+new file mode 100644
+index 0000000..163dcb8
+--- /dev/null
++++ b/scripts/verify-covers.ts
+@@ -0,0 +1,14 @@
++import { createHash } from 'node:crypto';
++import { readFileSync } from 'node:fs';
++import { games } from '../lib/catalog';
++
++const expected = JSON.parse(readFileSync('recovery/cover-sha256.json','utf8')) as Record<string,string>;
++if (Object.keys(expected).length !== games.length) throw Error('Every game must have a checked-in image.');
++for (const { id } of games) {
++  const b = readFileSync(`public/art/covers/${id}.webp`);
++  if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WEBP')
++    throw Error(`Invalid WebP game cover: ${id}`);
++  const hash = createHash('sha256').update(b).digest('hex');
++  if (expected[id] !== hash) throw Error(`Game cover differs from its manifest: ${id}`);
++}
++console.log(`Verified ${games.length} recovered game covers`);
