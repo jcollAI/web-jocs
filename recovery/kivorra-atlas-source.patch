@@ -1,0 +1,336 @@
+diff --git a/app/globals.css b/app/globals.css
+index de10c1a..6b0644a 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -446 +446,21 @@ button.rank-cell:focus-visible{outline:2px solid #a68dff;outline-offset:1px;z-in
+ .daily-card:focus-visible { outline: 2px solid var(--violet); outline-offset: 3px; }
++
++.atlas-region { display:grid; gap:10px; min-width:0; }
++.atlas-zoom { justify-self:start; min-height:44px; }
++.atlas-frame { position:relative; aspect-ratio:720 / 312; border:1px solid var(--border); border-radius:12px; }
++.atlas-frame .atlas-world { display:block; border:0; border-radius:inherit; height:100%; background:#1b344c; }
++.atlas-world path { fill:#486475; stroke:#263f53; stroke-width:.6; }
++.atlas-world path.selectable { fill:#8968c6; }
++.atlas-world path.selectable:hover { fill:#c6a9f6; }
++.atlas-world path.atlas-solution { fill:#5be3a6; }
++.atlas-graticule { stroke:#98b1c2; stroke-width:.6; opacity:.2; }
++.atlas-leaders { pointer-events:none; stroke:#f4f3ff; stroke-width:1.35; fill:#f4f3ff; }
++.atlas-marker { position:absolute; transform:translate(-50%,-50%); display:grid; place-items:center;
++  width:clamp(28px,5vw,36px); aspect-ratio:1; padding:0; border:2px solid #f4eaff; border-radius:50%;
++  color:#fff; background:#332168; font-weight:800; font-size:.78rem; box-shadow:0 2px 6px #101019a3; }
++.atlas-marker.is-correct { color:#102f26; background:#5be3a6; }
++.atlas-marker:disabled { opacity:1; }
++.atlas-options .btn { min-width:44px; min-height:44px; }
++:root[data-theme=light] .atlas-frame .atlas-world { background:#cee5f2; }
++:root[data-theme=light] .atlas-world path:not(.selectable):not(.atlas-solution) { fill:#a8b8b2; stroke:#5d787f; }
++:root[data-theme=light] .atlas-graticule { stroke:#315a70; }
+diff --git a/components/games/atlas-world.tsx b/components/games/atlas-world.tsx
+new file mode 100644
+index 0000000..c66b0e3
+--- /dev/null
++++ b/components/games/atlas-world.tsx
+@@ -0,0 +1,52 @@
++'use client';
++import { useState } from 'react';
++import { atlasMarkers,atlasWorld,atlasZoom } from '@/lib/games/atlas-layout';
++import paths from '@/lib/games/world-map.json';
++import { say,type Locale } from '@/lib/i18n';
++
++type Candidate={iso:string;label:string};
++export function AtlasWorld({locale,candidates,picked,answer,choose}:{
++  locale:Locale;candidates:readonly Candidate[];picked?:string;answer?:string;choose:(iso:string)=>void;
++}){
++  const [zoom,setZoom]=useState(false);
++  const t=(en:string,es:string)=>say(locale,en,es);
++  const codes=candidates.map(c=>c.iso);
++  const opportunity=atlasZoom(codes);
++  const canZoom=opportunity!==atlasWorld;
++  const box=zoom&&canZoom?opportunity:atlasWorld;
++  const markers=atlasMarkers(codes,box);
++  const allowed=new Map(candidates.map(item=>[item.iso,item.label]));
++  const won=(iso:string)=>Boolean(answer&&iso===answer);
++  return <div className="atlas-region">
++    {canZoom&&<button type="button" className="btn secondary atlas-zoom" aria-pressed={zoom} onClick={()=>setZoom(!zoom)}>
++      {zoom?t('Show world map','Ver mapa mundial'):t('Zoom to choices','Acercar a las opciones')}
++    </button>}
++    <div className="atlas-frame">
++      <svg className="map-svg atlas-world" viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`} role="img"
++        aria-label={t('World map with candidate regions','Mapa mundial con regiones candidatas')}>
++        <g className="atlas-graticule" aria-hidden="true">
++          {[60,120,180,240,300,360,420,480,540,600,660].map(x=><line key={x} x1={x} y1={0} x2={x} y2={312}/>)}
++          {[50,110,170,230,290].map(y=><line key={y} x1={0} y1={y} x2={720} y2={y}/>)}
++        </g>
++        {paths.map(([iso,d])=>{const key=iso.toLowerCase(),isChoice=allowed.has(key);
++          return <path key={iso} d={d} fillRule="evenodd" vectorEffect="non-scaling-stroke"
++            className={won(key)?'atlas-solution':isChoice?'selectable':undefined} onClick={isChoice?()=>choose(key):undefined}/>;
++        })}
++        <g className="atlas-leaders" aria-hidden="true">
++          {markers.map(({iso,anchor,position})=><g key={iso} data-anchor={allowed.get(iso)}>
++            <line x1={anchor[0]} y1={anchor[1]} x2={position[0]} y2={position[1]} vectorEffect="non-scaling-stroke"/>
++            <circle cx={anchor[0]} cy={anchor[1]} r={box.width*.0032}/>
++          </g>)}
++        </g>
++      </svg>
++      {markers.map(({iso,position})=><button type="button" className={'atlas-marker'+(won(iso)?' is-correct':'')}
++        key={iso} data-map-marker={allowed.get(iso)} disabled={Boolean(picked)} aria-label={t('Map marker','Marcador del mapa')+' '+allowed.get(iso)}
++        style={{left:`${(position[0]-box.x)/box.width*100}%`,top:`${(position[1]-box.y)/box.height*100}%`}}
++        onClick={()=>choose(iso)}>{allowed.get(iso)}</button>)}
++    </div>
++    <div className="row atlas-options" role="group" aria-label={t('Region choices','Opciones de región')}>
++      {candidates.map(item=><button key={item.iso} className="btn secondary" type="button" disabled={Boolean(picked)}
++        aria-label={t('Region','Región')+' '+item.label} onClick={()=>choose(item.iso)}>{item.label}</button>)}
++    </div>
++  </div>;
++}
+diff --git a/components/games/knowledge.tsx b/components/games/knowledge.tsx
+index 5e8c736..4db8b06 100644
+--- a/components/games/knowledge.tsx
++++ b/components/games/knowledge.tsx
+@@ -16,3 +16,3 @@ import { modulo, normalize, random, shuffled } from '@/lib/games/random';
+ import { roundsByDifficulty, type RunProps } from './types';
+-import paths from '@/lib/games/world-map.json';
++import { AtlasWorld } from './atlas-world';
+ import { RouteBadges } from './club-badge';
+@@ -243,18 +243,5 @@ export function MapGame({ locale, seed, difficulty, scope='all', questionCount,
+     <h2>{t('Find','Localiza')} {round.country.name[locale]}</h2>
+-    <svg className="map-svg" viewBox="0 0 720 312" role="img" aria-label={t('World map with candidate regions','Mapa mundial con regiones candidatas')}>
+-      {paths.map(([iso,d])=>{const matching=round.options.some((country)=>country.iso===iso.toLowerCase());
+-        return <path key={iso} d={d} fillRule="evenodd" onClick={()=>choose(iso.toLowerCase())}
+-          className={matching ? 'selectable' : ''} style={picked&&iso.toLowerCase()===round.country.iso ? {fill:'#5be3a6'} : undefined}/>;})}
+-      {round.options.map((item,i)=>{
+-        const path=paths.find(([iso])=>iso.toLowerCase()===item.iso)?.[1]??'';
+-        const [x,y]=path.slice(2).split(' ')[0].split(',').map(Number);
+-        return Number.isFinite(x)&&Number.isFinite(y)? <g key={item.iso} onClick={()=>choose(item.iso)} style={{cursor:'pointer'}}>
+-          <circle cx={x} cy={y} r="8" fill="#332168" stroke="#e2d7ff" strokeWidth="1"/>
+-          <text x={x} y={y+3} fill="white" fontSize="9" textAnchor="middle">{'ABCD'[i]}</text>
+-        </g> : null;
+-      })}
+-    </svg>
+-    <div className="row">{round.options.map((item,i)=><button key={item.iso} className="btn secondary" type="button" disabled={Boolean(picked)}
+-      onClick={()=>choose(item.iso)}>{'ABCD'[i]}</button>)}</div>
+-    {picked && <><p role="status" className={correct?'success-text':'error-text'}>{correct?t('Correct','Correcto'):t('The highlighted country is the answer.','El país resaltado es la respuesta.')}</p>
++    <AtlasWorld key={index} locale={locale} candidates={round.options.map(({iso},i)=>({iso,label:'ABCD'[i]}))}
++      picked={picked} answer={picked?round.country.iso:undefined} choose={choose} />
++    {picked && <><p role="status" className={correct?'success-text':'error-text'}>{correct?t('Correct','Correcto'):t('Correct region: ','Región correcta: ')+'ABCD'[round.options.findIndex(item=>item.iso===round.country.iso)]}</p>
+       <div><button className="btn primary" type="button" onClick={()=>{
+diff --git a/lib/games/atlas-layout.ts b/lib/games/atlas-layout.ts
+new file mode 100644
+index 0000000..4a090ab
+--- /dev/null
++++ b/lib/games/atlas-layout.ts
+@@ -0,0 +1,38 @@
++import points from './content/atlas-anchors-v1.json';
++
++type Point=readonly [number,number];
++type MapBox={x:number;y:number;width:number;height:number};
++const anchors:Readonly<Record<string,readonly number[]>>=points;
++export const atlasWorld:MapBox={x:0,y:0,width:720,height:312};
++export function atlasAnchor(iso:string):Point|undefined{
++  const point=anchors[iso.toLowerCase()];
++  return point ? [point[0],point[1]] : undefined;
++}
++const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
++export function atlasZoom(codes:readonly string[]):MapBox {
++  const values=codes.map(atlasAnchor).filter((p):p is Point=>Boolean(p));
++  if(!values.length)return atlasWorld;
++  const left=Math.min(...values.map(p=>p[0])),right=Math.max(...values.map(p=>p[0]));
++  const top=Math.min(...values.map(p=>p[1])),bottom=Math.max(...values.map(p=>p[1]));
++  const ratio=atlasWorld.width/atlasWorld.height;
++  const width=Math.min(atlasWorld.width,Math.max(260,(right-left)*1.32,(bottom-top)*ratio*1.35));
++  if(width>670)return atlasWorld;
++  const height=width/ratio;
++  return {x:clamp((left+right-width)/2,0,atlasWorld.width-width),y:clamp((top+bottom-height)/2,0,atlasWorld.height-height),width,height};
++}
++export function atlasMarkers(codes:readonly string[],box:MapBox){
++  const gap=box.width*.145,padding=gap*.5;
++  const output:Array<{iso:string;anchor:Point;position:Point}>=[];
++  const maxX=box.x+box.width-padding,maxY=box.y+box.height-padding;
++  const candidates:Point[]=[];
++  for(let x=box.x+padding;x<=maxX;x+=gap)for(let y=box.y+padding;y<=maxY;y+=gap)candidates.push([x,y]);
++  for(const iso of codes){
++    const anchor=atlasAnchor(iso);
++    if(!anchor)continue;
++    const valid=(p:Point)=>output.every(marker=>Math.hypot(p[0]-marker.position[0],p[1]-marker.position[1])>=gap*.98);
++    const origin:Point=[clamp(anchor[0],box.x+padding,maxX),clamp(anchor[1],box.y+padding,maxY)];
++    const ranked=candidates.filter(valid).sort((a,b)=>Math.hypot(a[0]-anchor[0],a[1]-anchor[1])-Math.hypot(b[0]-anchor[0],b[1]-anchor[1]));
++    output.push({iso,anchor,position:valid(origin)?origin:ranked[0]??origin});
++  }
++  return output;
++}
+diff --git a/lib/games/content/atlas-anchors-v1.json b/lib/games/content/atlas-anchors-v1.json
+new file mode 100644
+index 0000000..5acde25
+--- /dev/null
++++ b/lib/games/content/atlas-anchors-v1.json
+@@ -0,0 +1 @@
++{"are":[468.96,123.11],"arg":[231.63,232.0],"aus":[624.22,215.91],"aut":[390.5,74.33],"bra":[261.72,193.3],"can":[117.81,50.36],"chl":[212.16,272.87],"chn":[576.93,105.09],"col":[213.29,162.97],"cze":[388.46,70.35],"deu":[379.2,67.7],"dnk":[378.07,57.59],"dza":[366.06,115.05],"ecu":[203.04,172.28],"egy":[418.31,117.04],"esp":[352.82,90.3],"fin":[415.04,43.43],"fra":[364.35,76.5],"gbr":[357.12,64.88],"gha":[357.51,155.91],"grc":[403.31,91.02],"hrv":[393.05,78.33],"hun":[400.63,75.46],"idn":[588.62,172.04],"ind":[517.81,124.71],"irl":[343.95,63.9],"ita":[382.12,79.48],"jpn":[637.97,97.55],"ken":[435.75,169.2],"kor":[616.22,97.28],"mar":[347.2,106.15],"mex":[156.05,122.75],"nga":[374.13,151.26],"nor":[375.26,48.56],"nzl":[698.17,260.43],"per":[213.35,195.72],"pol":[400.1,66.1],"prt":[343.42,91.94],"rou":[408.59,78.4],"sau":[450.3,123.61],"sen":[330.49,139.63],"swe":[395.81,39.13],"tha":[562.45,139.0],"tun":[378.2,102.35],"tur":[427.22,91.32],"ury":[248.0,235.7],"usa":[164.5,92.26],"zaf":[409.2,229.44]}
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index bb11721..27d6289 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -39 +39,7 @@ These are eligible target counts, not a transfer feed. Some Standard/Hard names
+ Local verification: Next.js production build with and without the Cloudflare asset configuration, 115 unit tests, 8 Chromium tests (guest 320px and isolated mock account replays), and 10/10 captured daily cards. The test for ranked Radar starts the normal seeded target and verifies the actual actions with the server verifier; production Neon was not used. Earlier unverified fixtures needed the connected asset build flag and a complete synthetic leaderboard viewer. Direct production guest Radar URL still HTTP 200 on unchanged Worker v11.
++
++## Atlas Finder map
++
++Verified against the public guest map: all 176 rendered Natural Earth path values match the archived data exactly. The public labels were placed on the first path vertex, which can be on a border, coast, or bounding edge. The reconstructed ordinary Atlas keeps those same geographic shapes and round inputs but uses 48 reproducible interior anchors, separated marker labels with leader lines, an optional zoom to nearby choices, and distinct keyboard region buttons. Incorrect answers give the correct letter in text. The archived server-driven legacy map component is unchanged. No seed, difficulty, API scoring, account or database change.
++
++Tested a full five-round run at 320px with touch, keyboard and zoom, 48 interior anchors and 103 spaced four-marker configurations, 117 unit tests, 9 Chromium tests including synthetic verified replays elsewhere, 10/10 daily cards, all 72 localized game routes on the local build, lint and Next production build. Production geometry was read only; nothing was published. Remaining before a production replacement: mobile menu recovery, retired roster and capital coverage gap review, and isolated account/Neon regression. A reconstructed release still needs holder approval.
+diff --git a/scripts/build-atlas-anchors.py b/scripts/build-atlas-anchors.py
+new file mode 100644
+index 0000000..1e21c3e
+--- /dev/null
++++ b/scripts/build-atlas-anchors.py
+@@ -0,0 +1,53 @@
++"""Generate representative interior points from the pinned Natural Earth SVG paths."""
++import json
++from pathlib import Path
++import math
++import re
++
++root = Path(__file__).resolve().parents[1]
++country_path = root / "lib/games/geography.ts"
++codes = set(re.findall(r"['\"]([a-z]{3})['\"],\s*['\"][a-z]{2}['\"]", country_path.read_text()))
++assert len(codes) == 48
++world = json.loads((root / "lib/games/world-map.json").read_text())
++
++def edges(ring):
++    return zip(ring, ring[1:] + ring[:1])
++
++def area(ring):
++    return abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in edges(ring))) / 2
++
++def clearance(point, ring):
++    """Negative outside; positive Euclidean distance to the nearest outline."""
++    x,y = point
++    inside = False
++    nearest = float("inf")
++    for (ax,ay),(bx,by) in edges(ring):
++        if (ay > y) != (by > y) and x < ax+(y-ay)*(bx-ax)/(by-ay):
++            inside = not inside
++        dx,dy = bx-ax,by-ay
++        span = dx*dx+dy*dy
++        ratio = max(0,min(1,((x-ax)*dx+(y-ay)*dy)/span)) if span else 0
++        nearest = min(nearest, (x-ax-ratio*dx)**2 + (y-ay-ratio*dy)**2)
++    return math.sqrt(nearest)*(1 if inside else -1)
++
++def anchor(path):
++    rings = [[tuple(map(float,pair.split(","))) for pair in re.findall(r"[-\d.]+,[-\d.]+",chunk)]
++            for chunk in path.split("M ")[1:]]
++    main = max(rings,key=area)
++    xmin,xmax = min(v[0] for v in main),max(v[0] for v in main)
++    ymin,ymax = min(v[1] for v in main),max(v[1] for v in main)
++    best = None
++    for i in range(1,30):
++        for j in range(1,30):
++            p = (xmin+(xmax-xmin)*i/30,ymin+(ymax-ymin)*j/30)
++            score = clearance(p,main)
++            if best is None or score > best[0]:
++                best = (score,p)
++    assert best and best[0] > 0
++    p = tuple(round(v,2) for v in best[1])
++    assert clearance(p,main) > 0
++    return p
++
++points = {iso.lower():anchor(path) for iso,path in world if iso.lower() in codes}
++assert set(points) == codes
++(root / "lib/games/content/atlas-anchors-v1.json").write_text(json.dumps(points,sort_keys=True,separators=(",",":"))+"\n")
+diff --git a/tests/e2e/atlas-layout.spec.ts b/tests/e2e/atlas-layout.spec.ts
+new file mode 100644
+index 0000000..26592f4
+--- /dev/null
++++ b/tests/e2e/atlas-layout.spec.ts
+@@ -0,0 +1,46 @@
++import {devices,expect,test} from '@playwright/test';
++
++test('Atlas at 320px keeps Europe labels distinct and supports zoom, touch and keyboard answers',async({browser,baseURL})=>{
++  const ctx=await browser.newContext({...devices['iPhone 13'],viewport:{width:320,height:680},baseURL});
++  try{
++    const page=await ctx.newPage();
++    await page.goto('/en/games/map-finder');
++    await page.getByRole('combobox',{name:'Question filter'}).selectOption('europe');
++    await page.getByRole('button',{name:'Start game',exact:true}).tap();
++    const world=page.getByRole('img',{name:'World map with candidate regions'});
++    const frame=page.locator('.atlas-frame');
++    const markers=frame.getByRole('button',{name:/Map marker/});
++    const options=page.getByRole('group',{name:'Region choices'}).getByRole('button');
++    await expect(markers).toHaveCount(4);await expect(options).toHaveCount(4);
++    await expect(world.locator('path')).toHaveCount(176);
++    const original=await world.getAttribute('viewBox');
++    expect(original).toBe('0 0 720 312');
++    await page.getByRole('button',{name:'Zoom to choices',exact:true}).tap();
++    expect(await world.getAttribute('viewBox')).not.toBe(original);
++    const boxes=await markers.evaluateAll(items=>items.map(item=>{
++      const r=item.getBoundingClientRect();
++      return {x:r.x,y:r.y,w:r.width,h:r.height};
++    }));
++    for(const [i,p] of boxes.entries()){
++      expect(p.w).toBeGreaterThanOrEqual(24);
++      for(const q of boxes.slice(0,i))expect(Math.hypot(p.x+p.w/2-q.x-q.w/2,p.y+p.h/2-q.y-q.h/2)).toBeGreaterThanOrEqual((p.w+q.w)/2);
++    }
++    await page.getByRole('button',{name:'Show world map',exact:true}).tap();
++    await expect(world).toHaveAttribute('viewBox',original!);
++    await markers.first().tap();
++    await expect(options.first()).toBeDisabled();
++    await expect(page.locator('.atlas-marker.is-correct')).toHaveCount(1);
++    await expect(page.locator('.exercise [role="status"]')).toHaveText(/Correct/);
++    await page.getByRole('button',{name:'Next round',exact:true}).tap();
++    await expect(world).toHaveAttribute('viewBox',original!);
++    await options.nth(1).focus();await page.keyboard.press('Enter');
++    await expect(options.nth(1)).toBeDisabled();
++    for(let i=2;i<5;i++){
++      await page.getByRole('button',{name:'Next round',exact:true}).tap();
++      await options.first().tap();
++    }
++    await page.getByRole('button',{name:'See results',exact:true}).tap();
++    await expect(page.getByText(/Accuracy · [0-5]\/5/)).toBeVisible();
++    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++  } finally {await ctx.close();}
++});
+diff --git a/tests/unit/atlas-layout.test.ts b/tests/unit/atlas-layout.test.ts
+new file mode 100644
+index 0000000..cf1216d
+--- /dev/null
++++ b/tests/unit/atlas-layout.test.ts
+@@ -0,0 +1,41 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {atlasAnchor,atlasMarkers,atlasWorld,atlasZoom} from '../../lib/games/atlas-layout';
++import {practiceCountries} from '../../lib/games/geography';
++import map from '../../lib/games/world-map.json';
++import {random,shuffled} from '../../lib/games/random';
++
++function contains(point:readonly number[],polygon:readonly number[][]){
++  const [x,y]=point;let inside=false;
++  for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
++    const [xi,yi]=polygon[i],[xj,yj]=polygon[j];
++    if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside;
++  }
++  return inside;
++}
++test('candidate anchors are within the original Natural Earth boundaries',()=>{
++  for(const {iso} of practiceCountries){
++    const path=map.find(([code])=>code.toLowerCase()===iso)![1];
++    const anchor=atlasAnchor(iso);
++    assert.ok(anchor,iso);
++    const polygons=path.split('M ').slice(1).map(ring=>[...ring.matchAll(/([\d.\-]+),([\d.\-]+)/g)].map(([,x,y])=>[Number(x),Number(y)]));
++    assert.ok(polygons.some(polygon=>contains(anchor,polygon)),iso);
++  }
++});
++test('four markers fit the frame and remain distinct for dispersed and clustered choices',()=>{
++  const sets=[['fra','deu','cze','aut'],['fin','nor','swe','dnk'],['arg','nzl','jpn','can']];
++  for(let i=0;i<100;i++)sets.push(shuffled(practiceCountries,random(Math.imul(i+1,1747633))).slice(0,4).map(p=>p.iso));
++  for(const codes of sets){
++    for(const box of [atlasWorld,atlasZoom(codes)]){
++      const markers=atlasMarkers(codes,box);
++      assert.equal(markers.length,4);
++      for(const [index,{anchor,position}] of markers.entries()){
++        for(const [x,y] of [anchor,position]){
++          assert.ok(x>=box.x&&x<=box.x+box.width,codes.join());
++          assert.ok(y>=box.y&&y<=box.y+box.height,codes.join());
++        }
++        for(const prior of markers.slice(0,index))assert.ok(Math.hypot(prior.position[0]-position[0],prior.position[1]-position[1])>=box.width*.14);
++      }
++    }
++  }
++});
