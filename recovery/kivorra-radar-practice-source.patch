@@ -1,0 +1,310 @@
+diff --git a/components/games/football-play.tsx b/components/games/football-play.tsx
+index e2cc85d..be0a4b6 100644
+--- a/components/games/football-play.tsx
++++ b/components/games/football-play.tsx
+@@ -10,3 +10,4 @@ import { radarPlayersForScope,type FootballScope } from '@/lib/games/quiz-footba
+ import { random } from '@/lib/games/random';
+-import { radarRosterSeason, resolveRadarEntry, suggestRadarEntries } from '@/lib/games/radar-entry';
++import { radarNameKey, radarPracticeDistance, radarPracticePlayer, radarPracticeTarget, radarRosterSeason, resolveRadarEntry, suggestRadarEntries } from '@/lib/games/radar-entry';
++import { readQuizHistory, rememberQuizQuestion } from '@/lib/games/quiz-history';
+ import { ClubBadge } from './club-badge';
+@@ -285,8 +286,16 @@ export function TouchlineRivals({locale,seed,difficulty,day,paused,onFinish,reco
+ 
+-export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish,record:trace}:RunProps) {
++export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish,record:trace,ranked}:RunProps) {
+   const t=(en:string,es:string)=>say(locale,en,es);
+   const league=scope as FootballScope, daily=day!==undefined;
++  const localPractice=!daily&&!ranked;
++  const historyKey='player-radar.'+league;
++  const [practiceTarget]=useState(()=>localPractice
++    ? radarPracticeTarget(random(seed),league,difficulty,readQuizHistory(historyKey,difficulty)) : undefined);
+   const selectable=radarPlayersForScope(league);
+-  const target=daily?radarTarget(seed,day):selectable[Math.floor(random(seed)()*selectable.length)];
+-  const [history,setHistory]=useState<Array<{name:string;distance:ReturnType<typeof radarDistance>}>>([]);
++  const legacyTarget=localPractice?undefined:daily?radarTarget(seed,day):selectable[Math.floor(random(seed)()*selectable.length)];
++  const target=practiceTarget??legacyTarget;
++  useEffect(()=>{
++    if(practiceTarget)rememberQuizQuestion(historyKey,difficulty,radarNameKey(practiceTarget.name));
++  },[practiceTarget,historyKey,difficulty]);
++  const [history,setHistory]=useState<Array<{name:string;distance:ReturnType<typeof radarPracticeDistance>}>>([]);
+   const [value,setValue]=useState('');
+@@ -317,3 +326,7 @@ export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish,rec
+     trace?.('roster-guess',player.name);
+-    setHistory([...history,{name:player.name,distance:radarDistance(target,player)}]);
++    const distance=practiceTarget
++      ? radarPracticeDistance(practiceTarget,radarPracticePlayer(player,league))
++      : legacyTarget ? radarDistance(legacyTarget,player) : null;
++    if(!distance)return;
++    setHistory([...history,{name:player.name,distance}]);
+     setMessage('');
+@@ -335,2 +348,3 @@ export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish,rec
+         {!daily&&(' · '+t('Squads '+radarRosterSeason,'Plantillas '+radarRosterSeason))}</small>
++      {localPractice&&<small>{t('Practice uses recorded positions and senior clubs. Some national-team data is unavailable.','La práctica usa posiciones y clubes sénior registrados. No siempre hay datos de selección.')}</small>}
+       {showSuggestions&&suggestions.length>0&&<div className="row" role="group" aria-label={t('Suggested footballers','Futbolistas sugeridos')}>
+diff --git a/lib/games/radar-entry.ts b/lib/games/radar-entry.ts
+index ebac0dc..6401974 100644
+--- a/lib/games/radar-entry.ts
++++ b/lib/games/radar-entry.ts
+@@ -74 +74,80 @@ export function suggestRadarEntries(rawName:string,scope:FootballScope='all',dai
+ }
++
++/* Broader target and club comparison data are local practice only. Keep the
++ * established daily/competitive resolver and target order independent. */
++type PracticePlayer=RadarGuessPlayer&{career:readonly string[]};
++const labelForRole={
++  keeper:{en:'Goalkeeper',es:'Portero'},back:{en:'Defence',es:'Defensa'},
++  mid:{en:'Midfield',es:'Centrocampo'},front:{en:'Attack',es:'Ataque'},
++} as const;
++type PracticeTarget=PracticePlayer&{roleName:(typeof labelForRole)[keyof typeof labelForRole]};
++const careerKey=(club:string)=>{
++  const key=radarNameKey(club.replace(/\s*\(loan\)$/i,''));
++  const canonical=knownClub.get(key);
++  return canonical ? radarNameKey(clubs[canonical]) : key;
++};
++const practiceIndexes=new Map<FootballScope,{careers:Map<string,readonly string[]>;core:PracticeTarget[];normal:PracticeTarget[];hard:PracticeTarget[]}>();
++function practiceIndex(scope:FootballScope){
++  const found=practiceIndexes.get(scope);
++  if(found)return found;
++  const sourceKeys: (FootballLeague|'legends')[]=scope==='all' || scope==='top-five'
++    ? (Object.keys(source) as (FootballLeague|'legends')[]).filter(key=>key!=='legends'||scope==='all') : [scope];
++  const careers=new Map<string,readonly string[]>(),conflicts=new Set<string>();
++  for(const league of sourceKeys)for(const [name,,,path] of source[league]){
++    const identity=radarNameKey(name);
++    const career=[...new Set(path.map(careerKey).filter(Boolean))].sort();
++    const earlier=careers.get(identity);
++    if(earlier&&earlier.join('\x00')!==career.join('\x00'))conflicts.add(identity);
++    else careers.set(identity,career);
++  }
++  for(const identity of conflicts)careers.delete(identity);
++  const makeTarget=(player:RadarGuessPlayer):PracticeTarget|undefined=>
++    player.role ? {...practiceProfile(player,careers),roleName:labelForRole[player.role]} : undefined;
++  const core=radarPlayersForScope(scope).map(makeTarget).filter((entry):entry is PracticeTarget=>Boolean(entry));
++  const names=new Set(core.map(player=>radarNameKey(player.name)));
++  const extra=index(scope,false).players.flatMap(player=>{
++    const identity=radarNameKey(player.name);
++    const target=makeTarget(player);
++    return target&&!names.has(identity)&&!conflicts.has(identity)&&target.career.length>=2?[target]:[];
++  });
++  const featured=extra.filter(player=>player.clubs.length>0 || player.career.length>=4);
++  const result={careers,core,normal:[...core,...featured],hard:extra};
++  practiceIndexes.set(scope,result);
++  return result;
++}
++
++function practiceProfile(player:RadarGuessPlayer,careers:Map<string,readonly string[]>):PracticePlayer {
++  const known=player.clubs.map(id=>careerKey(clubs[id]));
++  const extra=careers.get(radarNameKey(player.name))??[];
++  // Keep the established career if names match but the two club lists have
++  // no known spelling in common. That may be a different person.
++  return {...player,career:[...new Set([...known,...(known.length&&!known.some(key=>extra.includes(key))?[]:extra)])]};
++}
++
++export function radarPracticePlayer(player:RadarGuessPlayer,scope:FootballScope):PracticePlayer {
++  return practiceProfile(player,practiceIndex(scope).careers);
++}
++
++export function radarPracticeTargetPool(scope:FootballScope,difficulty:'easy'|'standard'|'hard'){
++  const {core,normal,hard}=practiceIndex(scope);
++  return difficulty==='easy'?core:difficulty==='hard'&&hard.length?hard:normal;
++}
++
++export function radarPracticeTarget(rng:()=>number,scope:FootballScope,difficulty:'easy'|'standard'|'hard',recent:readonly string[]=[]){
++  const available=radarPracticeTargetPool(scope,difficulty);
++  if(!available.length)return undefined;
++  const visit=new Map(recent.map((key,i)=>[key,i]));
++  const unseen=available.filter(player=>!visit.has(radarNameKey(player.name)));
++  if(unseen.length)return unseen[Math.floor(rng()*unseen.length)];
++  let oldest=available[0];
++  for(const entry of available)if((visit.get(radarNameKey(entry.name))??-1)>(visit.get(radarNameKey(oldest.name))??-1))oldest=entry;
++  return oldest;
++}
++
++export function radarPracticeDistance(target:PracticePlayer,guess:PracticePlayer){
++  const exact=radarNameKey(target.name)===radarNameKey(guess.name);
++  const nation=target.nation&&guess.nation?target.nation.en===guess.nation.en:null;
++  const role=target.role&&guess.role?target.role===guess.role:null;
++  const shared=guess.career.filter(club=>target.career.includes(club));
++  return {exact,nation,role,shared,score:exact?100:(nation?30:0)+(role?25:0)+Math.min(40,shared.length*20)};
++}
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index 0d3d762..bb11721 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -21 +21,19 @@ The catalogue covers the 193 UN member states plus the two observers. The six he
+ Local checks: production-mode Next.js build; 111 unit tests covering verified replay and preservation of the prior seed outputs; two completed mobile guest rounds at 320px (English flags and Spanish capitals, both filtered to Oceania); all 10 bilingual daily cards match the captured live links, art and goals. Cloudflare stayed on version `12b0fdfe-ec87-4c21-8729-5caca01f9132`. No signed-in flows or live data were exercised.
++
++## Radar: playable variety in the reconstruction
++
++The existing versioned roster already accepts written guesses beyond the original mystery pool. The practice path now uses those careers when enough data is available. The [pinned roster source and license](../DATA-SOURCES.md#player-radar-written-guesses--202627) remain unchanged. Candidate biographies use the documented senior career and position, not nationality inferred from a club. Entries with conflicting careers or fewer than two recorded clubs do not become new targets. Easy stays on the editorial pool; Standard adds familiar-club or longer careers; Hard focuses on the expanded pool. Missing selection is shown as unknown. Guest/filtered practice avoids the recent names per league and difficulty; the daily and ranked paths never read those history keys.
++
++| Practice scope | Easy | Standard | Hard |
++| --- | ---: | ---: | ---: |
++| All | 63 | 615 | 1519 |
++| Five leagues | 59 | 575 | 1482 |
++| Bundesliga | 8 | 67 | 261 |
++| La Liga | 42 | 135 | 277 |
++| Ligue 1 | 23 | 98 | 217 |
++| Premier League | 33 | 209 | 370 |
++| Serie A | 35 | 151 | 360 |
++
++These are eligible target counts, not a transfer feed. Some Standard/Hard names overlap intentionally, and some profiles have no recorded international selection. The reconstruction has the archived 45-row retired supplement; matching the later live 99-row supplement exactly remains open. No downstream modification to the roster, account, public competition or daily seed bank. No Cloudflare release.
++
++Local verification: Next.js production build with and without the Cloudflare asset configuration, 115 unit tests, 8 Chromium tests (guest 320px and isolated mock account replays), and 10/10 captured daily cards. The test for ranked Radar starts the normal seeded target and verifies the actual actions with the server verifier; production Neon was not used. Earlier unverified fixtures needed the connected asset build flag and a complete synthetic leaderboard viewer. Direct production guest Radar URL still HTTP 200 on unchanged Worker v11.
+diff --git a/tests/e2e/question-count.spec.ts b/tests/e2e/question-count.spec.ts
+index fccd8cb..cddc175 100644
+--- a/tests/e2e/question-count.spec.ts
++++ b/tests/e2e/question-count.spec.ts
+@@ -77,3 +77,3 @@ test('ranked quiz sends chosen count once; real verifier accepts the replay and
+   await page.getByRole('button',{name:'Start game',exact:true}).click();
+-  const expected=questions('capital-challenge',random(seed),10,undefined,'standard');
++  const expected=questions('capital-challenge',random(seed),10,undefined,'standard',[],'all',true);
+   for(let i=1;i<=10;i++){
+diff --git a/tests/e2e/radar-recovery.spec.ts b/tests/e2e/radar-recovery.spec.ts
+new file mode 100644
+index 0000000..f3dffd3
+--- /dev/null
++++ b/tests/e2e/radar-recovery.spec.ts
+@@ -0,0 +1,72 @@
++import {devices,expect,test} from '@playwright/test';
++import {radarPlayersForScope} from '../../lib/games/quiz-football-scope';
++import {random} from '../../lib/games/random';
++import {verifyNormalFootball} from '../../lib/server/normal-football';
++
++
++test('Radar hard-mode guest play gets a new mystery player on replay, without changing league',async({browser,baseURL})=>{
++  const ctx=await browser.newContext({...devices['iPhone 13'],viewport:{width:320,height:680},baseURL});
++  try{
++    await ctx.addInitScript(()=>{
++      const previous=crypto.getRandomValues.bind(crypto);
++      Object.defineProperty(crypto,'getRandomValues',{value:(array:ArrayBufferView<ArrayBuffer>)=>{
++        if(array instanceof Uint32Array&&array.length===1){array[0]=42;return array;}
++        return previous(array);
++      }});
++    });
++    const page=await ctx.newPage();
++    await page.goto('/en/games/player-radar');
++    await page.getByRole('combobox',{name:'League',exact:true}).selectOption('germany');
++    await page.getByRole('combobox',{name:'Difficulty',exact:true}).selectOption('hard');
++    await page.getByRole('button',{name:'Start game',exact:true}).tap();
++    const input=page.getByRole('textbox',{name:'Footballer',exact:true});
++    const compare=page.getByRole('button',{name:'Compare player',exact:true});
++    await expect(page.getByText('Guesses 0 / 6',{exact:true})).toBeVisible();
++    await input.fill('Lionel Messi');
++    await compare.tap();
++    await expect(page.getByText(/No unique match/)).toBeVisible();
++    await input.fill('Jonathan Tah');
++    await compare.tap();
++    await expect(page.locator('.radar-results li')).toContainText('Jonathan Tah');
++    await page.getByRole('button',{name:'Give up',exact:true}).tap();
++    const answer=page.getByText(/The mystery player was /);
++    await expect(answer).toBeVisible();
++    const first=await answer.innerText();
++    await page.getByRole('button',{name:'Play again',exact:true}).tap();
++    await expect(page.getByText('Guesses 0 / 6',{exact:true})).toBeVisible();
++    await page.getByRole('button',{name:'Give up',exact:true}).tap();
++    await expect(answer).toBeVisible();
++    expect(await answer.innerText()).not.toBe(first);
++    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++  }finally{await ctx.close();}
++});
++
++test('Radar verified mode still sends a replay for the established seeded target',async({page})=>{
++  test.skip(process.env.KIVORRA_MOCK_ACCOUNT!=='true','Run with an isolated simulated account environment.');
++  const seed=177351934, run='00000000-0000-4000-8000-000000000033';
++  const pool=radarPlayersForScope('all'),target=pool[Math.floor(random(seed)()*pool.length)];
++  let checked=false;
++  await page.route('**/api/account/progress',route=>route.fulfill({json:{account:run,progress:{favorites:[],recent:[],visited:[],results:[]}}}));
++  await page.route('**/api/normal-ranking**',route=>{
++    if(route.request().method()==='GET')return route.fulfill({json:{viewer:{alias:'RadarPilot',place:null},rankings:[]}});
++    const body=route.request().postDataJSON();
++    if(body.action==='start'){
++      expect(body.game).toBe('player-radar');
++      return route.fulfill({json:{id:run,seed}});
++    }
++    expect(body.action).toBe('finish');
++    expect(body).not.toHaveProperty('score');
++    const result=verifyNormalFootball('player-radar',seed,'en',body.trace);
++    expect(result).toEqual({score:900,correct:1});
++    checked=true;
++    return route.fulfill({json:{saved:true,...result}});
++  });
++  await page.goto('/en/games/player-radar');
++  await expect(page.getByText('Your verified score counts automatically',{exact:false})).toBeVisible();
++  await page.getByRole('button',{name:'Start game',exact:true}).click();
++  await page.getByRole('textbox',{name:'Footballer',exact:true}).fill(target.name);
++  await page.getByRole('button',{name:'Compare player',exact:true}).click();
++  await expect(page.getByText('Added to the world ranking')).toBeVisible();
++  expect(checked).toBe(true);
++  expect(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('kivorra.quiz-history.v1.player-radar.')))).toBe(false);
++});
+diff --git a/tests/unit/radar-recovery.test.ts b/tests/unit/radar-recovery.test.ts
+new file mode 100644
+index 0000000..703f327
+--- /dev/null
++++ b/tests/unit/radar-recovery.test.ts
+@@ -0,0 +1,65 @@
++import assert from 'node:assert/strict';
++import {test} from 'node:test';
++import {radarNameKey,radarPracticeDistance,radarPracticePlayer,radarPracticeTarget,radarPracticeTargetPool,resolveRadarEntry} from '../../lib/games/radar-entry';
++import {radarPlayersForScope,footballScopes} from '../../lib/games/quiz-football-scope';
++import {random} from '../../lib/games/random';
++import {radarTarget} from '../../lib/games/football-play';
++import {verifyNormalFootball} from '../../lib/server/normal-football';
++
++test('Radar practice expands mystery players with distinct backed careers per league and difficulty',()=>{
++  for(const scope of footballScopes){
++    const easy=radarPracticeTargetPool(scope,'easy');
++    const standard=radarPracticeTargetPool(scope,'standard');
++    const hard=radarPracticeTargetPool(scope,'hard');
++    assert.equal(easy.length,radarPlayersForScope(scope).length,scope);
++    assert.ok(standard.length>easy.length,scope);
++    assert.ok(hard.length>standard.length,scope);
++    const easyNames=new Set(easy.map(player=>radarNameKey(player.name)));
++    const hardNames=new Set(hard.map(player=>radarNameKey(player.name)));
++    assert.equal(hardNames.size,hard.length,scope);
++    for(const target of hard){
++      assert.ok(target.career.length>=2&&target.roleName.en,scope+target.name);
++      assert.ok(!easyNames.has(radarNameKey(target.name)),scope+target.name);
++      assert.equal(resolveRadarEntry(target.name,scope)?.name,target.name,scope+target.name);
++    }
++  }
++  assert.ok(radarPracticeTargetPool('all','hard').length>1400);
++});
++test('Radar does not immediately recycle a target even with the same seed',()=>{
++  for(const scope of footballScopes)for(const difficulty of ['easy','standard','hard'] as const){
++    const pool=radarPracticeTargetPool(scope,difficulty);
++    for(let i=0;i<100;i++){
++      const seed=Math.imul(i+1,1747633)>>>0;
++      const first=radarPracticeTarget(random(seed),scope,difficulty)!;
++      const second=radarPracticeTarget(random(seed),scope,difficulty,[radarNameKey(first.name)])!;
++      assert.notEqual(first.name,second.name,scope+difficulty);
++    }
++    const seen=pool.map(p=>radarNameKey(p.name));
++    assert.equal(radarPracticeTarget(random(0),scope,difficulty,seen)?.name,pool.at(-1)?.name);
++  }
++});
++test('Radar career clues work beyond crossing-board clubs and missing selection is unknown',()=>{
++  const guess=resolveRadarEntry('Jonathan Tah','germany')!;
++  const profile=radarPracticePlayer(guess,'germany');
++  assert.ok(profile.career.some(c=>c.includes('leverkusen')));
++  const other=radarPracticeTargetPool('germany','hard').find(p=>p.name!==guess.name&&
++    p.career.some(c=>c.includes('leverkusen')))!;
++  const result=radarPracticeDistance(other,profile);
++  assert.ok(result.shared.some(c=>c.includes('leverkusen')));
++  assert.equal(result.nation,null);
++  assert.equal(radarPracticeDistance(profile,profile).score,100);
++});
++test('Daily resolution and normal ranked replays remain the established seed paths',()=>{
++  const v1=radarPlayersForScope('all');
++  for(let i=0;i<100;i++){
++    const seed=Math.imul(i+1,1747633)>>>0;
++    const target=v1[Math.floor(random(seed)()*v1.length)];
++    assert.deepEqual(verifyNormalFootball('player-radar',seed,'en',[
++      {kind:'roster-guess',value:target.name,at:400},{kind:'finish',at:401}
++    ]),{score:900,correct:1});
++    const day=20790+i;
++    const daily=radarTarget(seed,day);
++    assert.equal(daily.name,radarTarget(0,day).name);
++    assert.equal(resolveRadarEntry(daily.name,'all',true)?.name,daily.name);
++  }
++});
