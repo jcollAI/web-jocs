@@ -1,0 +1,431 @@
+diff --git a/LICENSES.md b/LICENSES.md
+index 0d01fa6..9f634ce 100644
+--- a/LICENSES.md
++++ b/LICENSES.md
+@@ -8 +8,6 @@
+ - Arquitectura, codi i disseny del projecte de referència es conserven en un repositori privat. El titular ha de decidir les condicions de redistribució abans de publicar el codi font.
++
++## Catàleg ampliat de pràctica
++
++- [World countries](https://github.com/mledoze/countries/tree/5d15c0ff8c87ef2f1f8e944093522d4b2de2dd5b), commit `5d15c0f`, consultat 2026-12-04. Subconjunt i adaptació d'ISO, noms, regions i capitals sota ODbL 1.0; text complet a `lib/games/content/geography-practice-ODbL.txt`. El fitxer redistribuïble és `geography-practice-v1.json`. El codi del motor manté una llicència separada.
++- Afegits només SVG MIT de flag-icons 7.6.0; vegeu `public/flags/LICENSE`. Sense substituir els 48 actius del banc anterior.
+diff --git a/app/api/game-ranking/route.ts b/app/api/game-ranking/route.ts
+index 0c6f3b2..75b9f1a 100644
+--- a/app/api/game-ranking/route.ts
++++ b/app/api/game-ranking/route.ts
+@@ -17,3 +17,3 @@ import { verifiedKnowledgeQuestions,type VerifiedKnowledgeQuestion } from '@/lib
+ function rankedQuestions(game: string, rng: () => number): Question[] {
+-  if (gameById(game)?.engine !== 'compare') return questions(game,rng,GAME_RANKED_ROUNDS);
++  if (gameById(game)?.engine !== 'compare') return questions(game,rng,GAME_RANKED_ROUNDS,undefined,'standard',[],'all',true);
+   const numberEn = new Intl.NumberFormat('en');
+diff --git a/components/games/knowledge.tsx b/components/games/knowledge.tsx
+index f7de147..5e8c736 100644
+--- a/components/games/knowledge.tsx
++++ b/components/games/knowledge.tsx
+@@ -32,3 +32,3 @@ export function Quiz(run: RunProps) {
+   const [list] = useState(() => questions(game.id,random(seed),questionCount??roundsByDifficulty[difficulty],day,difficulty,
+-    day===undefined && !ranked ? readQuizHistory(game.id,difficulty) : [],scope));
++    day===undefined && !ranked ? readQuizHistory(game.id,difficulty) : [],scope,Boolean(ranked)));
+   const [index,setIndex] = useState(0);
+diff --git a/lib/catalog.ts b/lib/catalog.ts
+index bacace8..760eaad 100644
+--- a/lib/catalog.ts
++++ b/lib/catalog.ts
+@@ -32,3 +32,3 @@ export const games = [
+   game('country-shape','siluetas-de-paises','geography','quiz','Borderlines','Contornos','Recognize countries from their outlines.','Reconoce países por su silueta.','Look for coastlines, peninsulas and the overall shape, then choose the matching country.','Fíjate en la costa, las penínsulas y la forma general, y elige el país correspondiente.','globe'),
+-  game('capital-challenge','capitales-del-mundo','geography','quiz','Capital Circuit','Circuito de Capitales','Match countries with their capital cities.','Empareja cada país con su capital.','Choose the capital city from the four listed answers. On Hard, the alternatives are other cities in the same country.','Elige la capital entre cuatro respuestas. En Difícil, las alternativas son otras ciudades del mismo país.','globe'),
++  game('capital-challenge','capitales-del-mundo','geography','quiz','Capital Circuit','Circuito de Capitales','Match countries with their capital cities.','Empareja cada país con su capital.','Choose the capital city from the four listed answers. On Hard, the alternatives are often cities in the same country or region.','Elige la capital entre cuatro respuestas. En Difícil, las alternativas suelen ser ciudades del mismo país o región.','globe'),
+   game('map-finder','busca-en-el-mapa','geography','map','Atlas Finder','Busca en el Atlas','Find countries on an interactive world map.','Localiza países en un mapa mundial interactivo.','Select the requested country on the map or use the keyboard-accessible region controls.','Selecciona el país indicado en el mapa o usa los controles de regiones con el teclado.','globe'),
+diff --git a/lib/games/geography-expanded.ts b/lib/games/geography-expanded.ts
+new file mode 100644
+index 0000000..2c12a77
+--- /dev/null
++++ b/lib/games/geography-expanded.ts
+@@ -0,0 +1,27 @@
++import { bilingual as b } from '../i18n';
++import type { Country } from './questions';
++import data from './content/geography-practice-v1.json';
++
++const localized: Readonly<Record<string, string>> = {
++  bel:'Bruselas', bhr:'Manama', che:'Berna', cub:'La Habana', eth:'Adís Abeba',
++  irq:'Bagdad', irn:'Teherán', lbn:'Beirut', lby:'Trípoli',
++  ltu:'Vilna', lux:'Luxemburgo', mda:'Chisináu', mkd:'Skopie', mng:'Ulán Bator',
++  nld:'Ámsterdam', png:'Puerto Moresby', prk:'Pionyang', rus:'Moscú', srb:'Belgrado',
++  syr:'Damasco', ukr:'Kyiv', vat:'Ciudad del Vaticano', vnm:'Hanói',
++};
++const cityByIso = new Map<string, Country>();
++const added: Country[] = [];
++const areas = new Map<string,[string,string]>();
++for(const row of data){
++  const [iso,flag,en,es,capital,region,subregion] = row as [string,string,string,string,string|null,string,string];
++  const entry={iso,flag,name:b(en,es),capital:b(capital??'',capital ? localized[iso]??capital : '')};
++  added.push(entry);
++  if(capital)cityByIso.set(iso,entry);
++  areas.set(iso,[region,subregion]);
++}
++
++export const moreFlagCountries: readonly Country[] = added;
++export const moreCapitalCountries: readonly Country[] = [...cityByIso.values()];
++export const extraRegion = (iso:string) => areas.get(iso)?.[0];
++export const extraSubregion = (iso:string) => areas.get(iso)?.[1];
++export const geographyCatalogSource = 'https://github.com/mledoze/countries/tree/5d15c0ff8c87ef2f1f8e944093522d4b2de2dd5b';
+diff --git a/lib/games/questions.ts b/lib/games/questions.ts
+index 3b58cc9..16ce614 100644
+--- a/lib/games/questions.ts
++++ b/lib/games/questions.ts
+@@ -156,6 +156,6 @@ function sequenceQuestions(difficulty: Difficulty, daily: boolean) {
+ 
+-export function questions(id: string, rng: () => number, count: number, day?: number, difficulty: Difficulty = 'standard', recent: readonly string[] = [],scope='all'): Question[] {
++export function questions(id: string, rng: () => number, count: number, day?: number, difficulty: Difficulty = 'standard', recent: readonly string[] = [],scope='all', ranked=false): Question[] {
+   let pool: Question[];
+   if (id === 'flag-master' || id === 'country-shape' || id === 'capital-challenge') {
+-    pool = geographyQuestions(id,rng,difficulty,day!==undefined);
++    pool = geographyQuestions(id,rng,difficulty,day!==undefined,ranked);
+   } else if (id === 'number-sequence') {
+diff --git a/lib/games/quiz-geography.ts b/lib/games/quiz-geography.ts
+index 33019bd..8844483 100644
+--- a/lib/games/quiz-geography.ts
++++ b/lib/games/quiz-geography.ts
+@@ -3,2 +3,4 @@ import type { Difficulty } from '../storage';
+ import { countries, practiceCountries } from './geography';
++import { extraRegion, extraSubregion, geographyCatalogSource, moreCapitalCountries, moreFlagCountries } from './geography-expanded';
++import { countryInScope } from './quiz-topic-scope';
+ import { quiz } from './quiz-model';
+@@ -130,3 +132,36 @@ function capitalChoice(country: Country): Text {
+ 
+-function capitalQuestion(country: Country, rng: () => number, difficulty: Difficulty, eligible: Country[]) {
++const specific: Readonly<Record<string,{en:string;es:string}>> = {
++  ben:b('Which city is Benin’s official capital?','¿Cuál es la capital oficial de Benín?'),
++  bol:b('Which city is Bolivia’s constitutional capital?','¿Cuál es la capital constitucional de Bolivia?'),
++  che:b('Which city is Switzerland’s federal city and seat of government?','¿Cuál es la ciudad federal y sede del Gobierno de Suiza?'),
++  civ:b('Which city is Côte d’Ivoire’s official capital?','¿Cuál es la capital oficial de Costa de Marfil?'),
++  mys:b('Which city is Malaysia’s national capital?','¿Cuál es la capital nacional de Malasia?'),
++  nld:b('Which city is the constitutional capital of the Netherlands?','¿Cuál es la capital constitucional de los Países Bajos?'),
++  tza:b('Which city is Tanzania’s official capital?','¿Cuál es la capital oficial de Tanzania?'),
++};
++const normalizeLabel=(value:string)=>value.normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
++function distinctAfter(correct:Text, choices:Text[]){
++  const en=new Set([normalizeLabel(correct.en)]),es=new Set([normalizeLabel(correct.es)]);
++  return choices.filter(choice=>{
++    const a=normalizeLabel(choice.en), z=normalizeLabel(choice.es);
++    if(en.has(a)||es.has(z))return false;
++    en.add(a);es.add(z);return true;
++  });
++}
++function sameArea(a:Country,z:Country) {
++  const region=extraRegion(a.iso);
++  return Boolean(region&&countryInScope(z.iso,region));
++}
++const unusableFlagPairs = [['idn','mco'],['tcd','rou']] as const;
++function comparableFlags(a:Country,z:Country) {
++  return !unusableFlagPairs.some(([x,y])=>(a.iso===x&&z.iso===y)||(a.iso===y&&z.iso===x));
++}
++function practiceAlternatives(correct:Text, near:Text[], far:Text[], rng:()=>number, difficulty:Difficulty){
++  const similar=distinctAfter(correct,near);
++  const related=shuffled(similar,rng).slice(0,closeCount[difficulty]);
++  const remaining=distinctAfter(correct,[...related,...shuffled(far,rng),...similar]);
++  return remaining.slice(0,3);
++}
++
++function capitalQuestion(country: Country, rng: () => number, difficulty: Difficulty, eligible: Country[], expanded: boolean) {
+   const southAfrica = country.iso === 'zaf';
+@@ -134,3 +169,3 @@ function capitalQuestion(country: Country, rng: () => number, difficulty: Diffic
+   const correct = capitalChoice(country);
+-  const prompt = southAfrica
++  const prompt = (expanded ? specific[country.iso] : undefined) ?? (southAfrica
+     ? b('Which city is South Africa’s executive capital?','¿Cuál es la capital ejecutiva de Sudáfrica?')
+@@ -138,3 +173,3 @@ function capitalQuestion(country: Country, rng: () => number, difficulty: Diffic
+       ? b('Which city was Indonesia’s capital in 2023?','¿En qué ciudad estaba la capital de Indonesia en 2023?')
+-      : b('What is the capital of ' + country.name.en + '?','¿Cuál es la capital de ' + country.name.es + '?');
++      : b('What is the capital of ' + country.name.en + '?','¿Cuál es la capital de ' + country.name.es + '?'));
+   const explanation = southAfrica
+@@ -145,7 +180,11 @@ function capitalQuestion(country: Country, rng: () => number, difficulty: Diffic
+           'Yakarta seguía siendo la capital en 2023. El traslado a Nusantara se estaba preparando.')
++      : expanded && specific[country.iso] ? correct
+       : b(correct.en + ' is the capital of ' + country.name.en + '.',correct.es + ' es la capital de ' + country.name.es + '.');
+   const source = southAfrica ? 'https://www.gov.za/about-sa/south-africa-glance-1' :
+-    'https://unstats.un.org/unsd/demographic-social/products/dyb/dyb_2025/';
+-  const distractors = alternatives(capitalAlternatives[country.iso] ?? [],
+-    eligible.filter((entry) => entry !== country).map(capitalChoice),rng,difficulty);
++    expanded && extraRegion(country.iso) ? geographyCatalogSource : 'https://unstats.un.org/unsd/demographic-social/products/dyb/dyb_2025/';
++  const others=eligible.filter(entry=>entry!==country);
++  const near=capitalAlternatives[country.iso] ?? others.filter(entry=>sameArea(country,entry)).map(capitalChoice);
++  const far=others.filter(entry=>!sameArea(country,entry)).map(capitalChoice);
++  const distractors=expanded ? practiceAlternatives(correct,near,far,rng,difficulty)
++    : alternatives(capitalAlternatives[country.iso]??[],others.map(capitalChoice),rng,difficulty);
+   return quiz(country.iso,prompt,[correct,...distractors],explanation,source);
+@@ -153,5 +192,7 @@ function capitalQuestion(country: Country, rng: () => number, difficulty: Diffic
+ 
+-export function geographyQuestions(id: GeographyQuiz, rng: () => number, difficulty: Difficulty, daily = false) {
+-  const eligible = daily ? countries : practiceCountries;
+-  if (id === 'capital-challenge') return eligible.map((country) => capitalQuestion(country,rng,difficulty,eligible));
++export function geographyQuestions(id: GeographyQuiz, rng: () => number, difficulty: Difficulty, daily = false, ranked = false) {
++  const expanded=!daily&&!ranked&&id!=='country-shape';
++  const eligible = daily ? countries : expanded
++    ? [...practiceCountries,...(id==='flag-master'?moreFlagCountries:moreCapitalCountries)] : practiceCountries;
++  if (id === 'capital-challenge') return eligible.map((country) => capitalQuestion(country,rng,difficulty,eligible,expanded));
+ 
+@@ -166,6 +207,9 @@ export function geographyQuestions(id: GeographyQuiz, rng: () => number, difficu
+       groups.filter((group) => group.includes(country.iso)).flat());
+-    const others = eligible.filter((entry) => entry !== country);
+-    const near = others.filter((entry) => related.has(entry.iso)).map((entry) => entry.name);
+-    const far = others.filter((entry) => !related.has(entry.iso)).map((entry) => entry.name);
+-    const choices = [country.name,...alternatives(near,far,rng,difficulty)];
++    const others = eligible.filter((entry) => entry !== country && (!expanded||comparableFlags(country,entry)));
++    const same=(entry:Country)=>related.has(entry.iso)||(!related.size&&expanded&&
++      Boolean(extraSubregion(country.iso)&&extraSubregion(country.iso)===extraSubregion(entry.iso)));
++    const near = others.filter(same).map((entry) => entry.name);
++    const far = others.filter((entry) => !same(entry)).map((entry) => entry.name);
++    const choices = [country.name,...(expanded ? practiceAlternatives(country.name,near,far,rng,difficulty)
++      : alternatives(near,far,rng,difficulty))];
+     const visual = flag ? '/flags/' + country.flag + '.svg' : '/shapes/' + country.iso + '.svg';
+diff --git a/lib/games/quiz-topic-scope.ts b/lib/games/quiz-topic-scope.ts
+index da6e42b..3cd5575 100644
+--- a/lib/games/quiz-topic-scope.ts
++++ b/lib/games/quiz-topic-scope.ts
+@@ -3,2 +3,3 @@ import type { Difficulty } from '../storage';
+ import { practiceCountries } from './geography';
++import { extraRegion } from './geography-expanded';
+ import populations from './population-2023.json';
+@@ -53,3 +54,3 @@ export const quizScopeOptions=(gameId:string):ScopeOption[]=>[...(gameId==='popu
+ export function countryInScope(countryISO:string,scope:string){
+-  return scope==='all'||Boolean(regions[scope]?.includes(countryISO.toLowerCase()));
++  return scope==='all'||(Boolean(regions[scope]?.includes(countryISO.toLowerCase()))||extraRegion(countryISO.toLowerCase())===scope);
+ }
+diff --git a/lib/server/normal-knowledge.ts b/lib/server/normal-knowledge.ts
+index aa68c3a..fe2e0c4 100644
+--- a/lib/server/normal-knowledge.ts
++++ b/lib/server/normal-knowledge.ts
+@@ -27,3 +27,3 @@ export function verifyNormalKnowledge(
+   if (engine === 'quiz') {
+-    const list = questions(gameId, random(seed), requestedQuestions??rounds, undefined, 'standard', [], 'all');
++    const list = questions(gameId, random(seed), requestedQuestions??rounds, undefined, 'standard', [], 'all', true);
+     let lifeline = false, picked = false, removed = -1;
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index 0e6f326..0d3d762 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -7,2 +7,15 @@ This is an isolated reconstruction from the previously verified comparison base,
+ - Verify parity against fresh captures of the public /en/daily and /es/retos pages with check-daily-parity.py. This checks links, covers, titles and goals, not timing or score logic.
+-- Still pending before any replacement: broader Capital/Flag geography pools, Player Radar career catalog, world map parity, validated guest/mobile play, isolated signed-in/Neon regression and user approval.
++- Reconstructed practice only: 195 flags and 189 capitals in both languages, with region filters, no near-indistinguishable flag pairs, and six uncertain capitals held for review. The live release was reported to have 195 capital prompts; the six are a parity gap, not missing data silently filled with guesses. Shape and map pools are unchanged. The underlying data and assets are reproducible from the two pinned sources in the importer. 600 seeded ranked/daily decks match the prior reconstructed base byte for byte, and the ranked replay accepts those exact answers. This is not a comparison of secret server sessions at the live release.
++- Still pending before any replacement: editorial review of the withheld capitals, exact Player Radar career catalog, world map parity, full guest/mobile regression, isolated signed-in/Neon regression and user approval.
++
++## Reproducing geography practice assets
++
++```sh
++curl -fsSLo /tmp/kivorra-countries.json https://raw.githubusercontent.com/mledoze/countries/5d15c0ff8c87ef2f1f8e944093522d4b2de2dd5b/countries.json
++curl -fsSLo /tmp/kivorra-flags.tgz https://registry.npmjs.org/flag-icons/-/flag-icons-7.6.0.tgz
++python3 scripts/import-geography-practice.py /tmp/kivorra-countries.json /tmp/kivorra-flags.tgz
++```
++
++The catalogue covers the 193 UN member states plus the two observers. The six held cases are Equatorial Guinea (recent capital transition), Israel and Palestine (competing claims), Nauru (no official capital), Sri Lanka and Eswatini (multiple roles). Existing Indonesia and South Africa questions keep their dated or executive qualifiers. No URLs, authentication, deployment or server-side data changed.
++
++Local checks: production-mode Next.js build; 111 unit tests covering verified replay and preservation of the prior seed outputs; two completed mobile guest rounds at 320px (English flags and Spanish capitals, both filtered to Oceania); all 10 bilingual daily cards match the captured live links, art and goals. Cloudflare stayed on version `12b0fdfe-ec87-4c21-8729-5caca01f9132`. No signed-in flows or live data were exercised.
+diff --git a/scripts/import-geography-practice.py b/scripts/import-geography-practice.py
+new file mode 100644
+index 0000000..3f83206
+--- /dev/null
++++ b/scripts/import-geography-practice.py
+@@ -0,0 +1,42 @@
++"""Reproduce the practice-only additions from two pinned inputs; no network at runtime."""
++import argparse
++from hashlib import sha256
++import json
++from pathlib import Path
++import re
++import tarfile
++
++parser = argparse.ArgumentParser(description=__doc__)
++parser.add_argument("countries", type=Path)
++parser.add_argument("flags", type=Path)
++args = parser.parse_args()
++root = Path(__file__).resolve().parents[1]
++assert sha256(args.countries.read_bytes()).hexdigest() == "c48c0d479fc71799c8f5b1b1a6eee4a4a6a86f626c29b9db62b542bf1b8d8741"
++assert sha256(args.flags.read_bytes()).hexdigest() == "99d6feb80562dcaa83700ef184094d7c7b6587cc216b3fab1546cb1643e611a9"
++original = set(re.findall(r"['\"]([a-z]{3})['\"],\s*['\"][a-z]{2}['\"]", (root / "lib/games/geography.ts").read_text()))
++assert len(original) == 48
++dataset = json.loads(args.countries.read_text())
++entries = [c for c in dataset if c["unMember"] or c["cca2"] in {"VA", "PS"}]
++assert len(entries) == 195
++# Ambiguity reviewed separately: rival claims, changing seat or split capitals.
++held = {"IL", "PS", "LK", "SZ", "NR", "GQ"}
++result = []
++with tarfile.open(args.flags, "r:gz") as flags:
++    for c in sorted(entries, key=lambda x: x["cca3"]):
++        iso, asset = c["cca3"].lower(), c["cca2"].lower()
++        if iso in original:
++            continue
++        region = c["region"].lower()
++        if region == "americas":
++            region = "south-america" if c["subregion"] == "South America" else "north-america"
++        assert region in {"europe", "asia", "africa", "north-america", "south-america", "oceania"}
++        capital = c["capital"][0] if c["cca2"] not in held and len(c["capital"]) == 1 else None
++        result.append([iso, asset, c["name"]["common"], c["translations"]["spa"]["common"], capital, region, c["subregion"]])
++        member = flags.extractfile(f"package/flags/4x3/{asset}.svg")
++        assert member
++        data = member.read()
++        assert data.lstrip().startswith(b"<svg")
++        (root / "public" / "flags" / (asset + ".svg")).write_bytes(data)
++assert len(result) == 147
++target = root / "lib/games/content/geography-practice-v1.json"
++target.write_text("[\n" + ",\n".join("  " + json.dumps(row, ensure_ascii=False) for row in result) + "\n]\n")
+diff --git a/tests/e2e/quiz-filters.spec.ts b/tests/e2e/quiz-filters.spec.ts
+index 19eed74..a920c56 100644
+--- a/tests/e2e/quiz-filters.spec.ts
++++ b/tests/e2e/quiz-filters.spec.ts
+@@ -30,8 +30,17 @@ test('non-football filters work at 320px and are absent from fixed dailies',asyn
+     await select.selectOption('oceania');
+-    await expect(page.getByRole('button',{name:'Start game',exact:true})).toBeDisabled();
+-    await expect(page.getByText('This selection has fewer than 5 questions.',{exact:false})).toBeVisible();
+-    await select.selectOption('europe');
+-    await page.getByRole('button',{name:'Start game',exact:true}).tap();
+-    const src=await page.getByRole('img',{name:'Mystery flag'}).getAttribute('src');
+-    expect(src).toMatch(/\/[a-z]{2}\.svg/);
++    const start=page.getByRole('button',{name:'Start game',exact:true});
++    await expect(start).toBeEnabled();
++    await start.tap();
++    const flags=new Set<string>();
++    for(let i=0;i<5;i++){
++      const image=page.getByRole('img',{name:'Mystery flag'});
++      const src=await image.getAttribute('src');
++      expect(src).toMatch(/\/[a-z]{2}\.svg/);
++      expect((await page.request.get(src!)).ok()).toBe(true);
++      flags.add(src!);
++      await page.locator('.options-grid button').first().tap();
++      await page.getByRole('button',{name:i<4?'Next round':'See results',exact:true}).tap();
++    }
++    expect(flags.size).toBe(5);
++    expect([...flags].some(src=>!['/flags/au.svg','/flags/nz.svg'].includes(src))).toBe(true);
+     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+@@ -42 +51,24 @@ test('non-football filters work at 320px and are absent from fixed dailies',asyn
+ });
++
++test('Spanish capital practice can finish a fresh scoped round on a narrow phone',async({browser,baseURL})=>{
++  const ctx=await browser.newContext({...devices['iPhone 13'],viewport:{width:320,height:680},baseURL});
++  try{
++    const page=await ctx.newPage();
++    await page.goto('/es/juegos/capitales-del-mundo');
++    const filter=page.getByRole('combobox',{name:'Filtro de preguntas',exact:true});
++    await filter.selectOption('oceania');
++    const launch=page.getByRole('button',{name:'Empezar partida',exact:true});
++    await launch.tap();
++    const seen=new Set<string>();
++    for(let i=0;i<5;i++){
++      const question=page.locator('.exercise h2');
++      await expect(question).toContainText('capital');
++      seen.add(await question.innerText());
++      await expect(page.locator('.options-grid button')).toHaveCount(4);
++      await page.locator('.options-grid button').first().tap();
++      await page.getByRole('button',{name:i<4?'Siguiente ronda':'Ver resultados',exact:true}).tap();
++    }
++    expect(seen.size).toBe(5);
++    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++  }finally{await ctx.close();}
++});
+diff --git a/tests/unit/games.test.ts b/tests/unit/games.test.ts
+index b68907b..76e09a7 100644
+--- a/tests/unit/games.test.ts
++++ b/tests/unit/games.test.ts
+@@ -89,3 +89,3 @@ test('curated and data-driven quizzes draw from a different question tier for ea
+ test('hard capitals use credible alternatives and disambiguate cities with distinct official roles',()=>{
+-  const pool=questions('capital-challenge',random(55),100,undefined,'hard');
++  const pool=questions('capital-challenge',random(55),200,undefined,'hard');
+   const australia=pool.find((q)=>q.id==='aus')!;
+@@ -103,3 +103,3 @@ test('hard capitals use credible alternatives and disambiguate cities with disti
+ test('related flags, complete World Cup clues and alternating hard sequences have valid answers',()=>{
+-  const flag=questions('flag-master',random(44),100,undefined,'hard').find((q)=>q.id==='aus')!;
++  const flag=questions('flag-master',random(44),200,undefined,'hard').find((q)=>q.id==='aus')!;
+   assert.ok(flag.choices.every((option)=>['Australia','New Zealand','United Kingdom','United States','Greece'].includes(option.en)));
+@@ -283,6 +283,6 @@ test('World Cup does not repeat the same question in a daily round',()=>{
+ test('expanded practice contains playable geography assets and keeps v1 daily geography/football rosters',()=>{
+-  const sizes=[['flag-master',48],['country-shape',48],['capital-challenge',48]] as const;
++  const sizes=[['flag-master',195],['country-shape',48],['capital-challenge',189]] as const;
+   const day=dayNumber('2026-12-02');
+   for(const [id,size] of sizes){
+-    const deck=questions(id,random(111),100,undefined,'hard');
++    const deck=questions(id,random(111),300,undefined,'hard');
+     assert.equal(deck.length,size,id);
+@@ -296,3 +296,3 @@ test('expanded practice contains playable geography assets and keeps v1 daily ge
+   }
+-  const countries=questions('capital-challenge',random(11),100);
++  const countries=questions('capital-challenge',random(11),200);
+   const added=countries.find((q)=>q.id==='aut')!;
+diff --git a/tests/unit/geography-recovery.test.ts b/tests/unit/geography-recovery.test.ts
+new file mode 100644
+index 0000000..e0891ac
+--- /dev/null
++++ b/tests/unit/geography-recovery.test.ts
+@@ -0,0 +1,58 @@
++import assert from 'node:assert/strict';
++import { createHash } from 'node:crypto';
++import { readFileSync } from 'node:fs';
++import { test } from 'node:test';
++import { countryInScope, quizScopeOptions } from '../../lib/games/quiz-topic-scope';
++import { moreFlagCountries, moreCapitalCountries } from '../../lib/games/geography-expanded';
++import { questions } from '../../lib/games/questions';
++import { random } from '../../lib/games/random';
++import { verifyNormalKnowledge } from '../../lib/server/normal-knowledge';
++
++const games=['flag-master','capital-challenge','country-shape'] as const;
++test('100 seeds per geography game preserve ranked and UTC-daily questions byte for byte',()=>{
++  for(const daily of [false,true]){
++    const hash=createHash('sha256');
++    for(const id of games)for(let seed=1;seed<=100;seed++){
++      const count=[5,10,15,20][seed%4];
++      const deck=questions(id,random(seed),count,daily?20750+seed:undefined,'standard',[],'all',!daily);
++      hash.update(JSON.stringify(deck));
++      if(!daily){
++        const actions=deck.flatMap((q,i)=>[{kind:'answer' as const,value:q.correct,at:2*i},{kind:'next' as const,at:2*i+1}]);
++        assert.deepEqual(verifyNormalKnowledge(id,seed,'en',actions,count),{score:count*100,correct:count,questionTotal:count});
++      }
++    }
++    assert.equal(hash.digest('hex'),daily?'1726a20b331474f21be657b785ceaeac85320e43ce90db7587344c993a30180a'
++      :'14beb7f1346c20261d51a66247e9bc2d6d16d337e66ac9b09686c8b87ce3917c');
++  }
++});
++test('195 flags and 189 capitals yield distinct scoped decks and honor recent practice history',()=>{
++  assert.equal(moreFlagCountries.length,147);
++  assert.equal(moreCapitalCountries.length,141);
++  for(const [game,size] of [['flag-master',195],['capital-challenge',189]] as const){
++    const deck=questions(game,random(401),200);
++    assert.equal(new Set(deck.map(q=>q.id)).size,size);
++    for(const q of deck){
++      assert.equal(q.choices.length,4,q.id);
++      if(q.visual)assert.match(readFileSync('public'+q.visual,'utf8'),/^\s*<svg/);
++      const regions=quizScopeOptions(game).filter(option=>option.id!=='all'&&countryInScope(q.id,option.id));
++      assert.equal(regions.length,1,q.id);
++    }
++    for(const {id:scope} of quizScopeOptions(game)){
++      const first=questions(game,random(2),5,undefined,'standard',[],scope);
++      const next=questions(game,random(2),5,undefined,'standard',first.map(q=>q.id),scope);
++      assert.equal(next.length,5,game+scope);
++      for(const q of next){
++        assert.ok(countryInScope(q.id,scope),game+scope+q.id);
++        assert.ok(!first.some(old=>old.id===q.id),game+scope+q.id);
++      }
++    }
++  }
++});
++test('near-indistinguishable flags do not occur together in answers',()=>{
++  for(let seed=1;seed<=10;seed++) {
++    const deck=questions('flag-master',random(seed),200,undefined,'hard');
++    for(const [code,other] of [['mco','Indonesia'],['idn','Monaco'],['tcd','Romania'],['rou','Chad']]){
++      assert.ok(!deck.find(q=>q.id===code)!.choices.some(c=>c.en===other),code);
++    }
++  }
++});
+diff --git a/tests/unit/normal-knowledge.test.ts b/tests/unit/normal-knowledge.test.ts
+index f4ee87f..6e2df68 100644
+--- a/tests/unit/normal-knowledge.test.ts
++++ b/tests/unit/normal-knowledge.test.ts
+@@ -15,3 +15,3 @@ test('all ordinary multiple-choice games are scored against their seeded questio
+   for (const {id} of games.filter(game => game.engine === 'quiz')) {
+-    const list = questions(id, random(seed), 5, undefined, 'standard', [], 'all');
++    const list = questions(id, random(seed), 5, undefined, 'standard', [], 'all', true);
+     const actions = list.flatMap(({correct}) => [act('answer', correct), act('next')]);
+@@ -88,3 +88,3 @@ test('every configured question game replays its exact negotiated length, withou
+       const rng=random(seed);
+-      const input=engine==='quiz'?questions(id,rng,count,undefined,'standard').flatMap(({correct})=>[act('answer',correct),act('next')]):
++      const input=engine==='quiz'?questions(id,rng,count,undefined,'standard',[],'all',true).flatMap(({correct})=>[act('answer',correct),act('next')]):
+         engine==='written'?written(id,rng,count,undefined,'all').flatMap(({answer})=>[act('answer',answer.es),act('next')]):
