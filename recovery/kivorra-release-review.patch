@@ -1,0 +1,163 @@
+diff --git a/TESTING.md b/TESTING.md
+index 9ba4627..f5907cb 100644
+--- a/TESTING.md
++++ b/TESTING.md
+@@ -101 +101,8 @@ Els filtres només s’apliquen a la pràctica, no al repte diari ni a la classi
+ - Aplicar 0011 abans de desplegar l'app actualitzada. La versió anterior continua llegint i escrivint files v1 durant la transició.
++
++### Mobile menu keyboard draft (4 December 2026)
++
++- Isolated draft based on archived Worker v10 source (98cb026), not the active v11 source.
++- Production HTML inspected read-only: the mobile menu control does not expose its expanded state or controlled panel.
++- Playwright/Chromium at 320px verifies both English and Spanish home routes: closed and expanded state, first-link focus, Tab to the next link, Escape closes and returns focus.
++- No deployment. Reapply the patch to the recovered active source, rerun these tests and the normal release suite before publishing.
+diff --git a/components/shell.tsx b/components/shell.tsx
+index 395555b..1b8c25e 100644
+--- a/components/shell.tsx
++++ b/components/shell.tsx
+@@ -2,3 +2,3 @@
+ 
+-import { useEffect, useState } from 'react';
++import { useEffect, useRef, useState } from 'react';
+ import Link from 'next/link';
+@@ -33,2 +33,4 @@ export function Shell({ locale, children, connected = false }: { locale: Locale;
+   const [menu, setMenu] = useState(false);
++  const menuButton = useRef<HTMLButtonElement>(null);
++  const sidebar = useRef<HTMLElement>(null);
+   const [language, setLanguage] = useState(false);
+@@ -69,2 +71,15 @@ export function Shell({ locale, children, connected = false }: { locale: Locale;
+ 
++  useEffect(() => {
++    if (!menu) return;
++    sidebar.current?.querySelector<HTMLAnchorElement>('.side-nav a')?.focus();
++    function onEscape(event: KeyboardEvent) {
++      if (event.key !== 'Escape' || event.defaultPrevented) return;
++      event.preventDefault();
++      setMenu(false);
++      menuButton.current?.focus();
++    }
++    window.addEventListener('keydown', onEscape);
++    return () => window.removeEventListener('keydown', onEscape);
++  }, [menu]);
++
+   function navigation(mobile = false) {
+@@ -83,3 +98,3 @@ export function Shell({ locale, children, connected = false }: { locale: Locale;
+     <a className="skip-link" href="#content">{t('Skip to content','Saltar al contenido')}</a>
+-    <aside className={'sidebar' + (menu ? ' is-open' : '')}>
++    <aside id="site-sidebar" ref={sidebar} className={'sidebar' + (menu ? ' is-open' : '')}>
+       <BrandLink locale={locale} />
+@@ -95,6 +110,6 @@ export function Shell({ locale, children, connected = false }: { locale: Locale;
+     </aside>
+-    {menu && <button className="menu-backdrop" type="button" aria-label={t('Close menu','Cerrar menú')} onClick={() => setMenu(false)} />}
++    {menu && <button className="menu-backdrop" type="button" tabIndex={-1} aria-label={t('Close menu','Cerrar menú')} onClick={() => { setMenu(false); menuButton.current?.focus(); }} />}
+     <div className="workspace">
+       <header className="topbar">
+-        <button className="icon-btn mobile-menu" type="button" aria-label={menu ? t('Close menu','Cerrar menú') : t('Open menu','Abrir menú')} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
++        <button className="icon-btn mobile-menu" type="button" ref={menuButton} aria-controls="site-sidebar" aria-expanded={menu} aria-label={menu ? t('Close menu','Cerrar menú') : t('Open menu','Abrir menú')} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
+         <span className="mobile-brand"><BrandLink locale={locale} /></span>
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index 27d6289..d6b137b 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -45 +45,13 @@ Verified against the public guest map: all 176 rendered Natural Earth path value
+ Tested a full five-round run at 320px with touch, keyboard and zoom, 48 interior anchors and 103 spaced four-marker configurations, 117 unit tests, 9 Chromium tests including synthetic verified replays elsewhere, 10/10 daily cards, all 72 localized game routes on the local build, lint and Next production build. Production geometry was read only; nothing was published. Remaining before a production replacement: mobile menu recovery, retired roster and capital coverage gap review, and isolated account/Neon regression. A reconstructed release still needs holder approval.
++
++## Mobile navigation and release gate
++
++Reapplied the reviewed menu accessibility patch from `f0ae9d17c5d5c80b69b8ed129ddeff43e74849d1` to this reconstruction. The menu exposes its open state and moves focus to the first navigation link; Escape or backdrop returns focus to the toggle. Verified at 320px in EN and ES. Atlas smoke now activates an expressly named region, and two quiz replays explicitly use the supported five-round selection rather than pre-selector seven-round expectations.
++
++**Do not publish this reconstruction yet.** The current public deployment is still v11; the exact public source remains unavailable. Save source independently and keep the live rollback intact. The current branch is not byte-for-byte production parity:
++- Geography: 195 flag profiles and 189 reviewed capital questions versus 195 capitals previously reported in live. Six uncertain questions remain held rather than guessed. Map geometry matches 176/176 paths; practice Atlas interaction is improved but intentionally different.
++- Radar: the source snapshot contains 2,770 raw active rows (2,768 distinct normalized names) and 45 archived retired rows, versus 2,761 active and 99 retired previously reported for live. Current eligible mystery-player sets are distinct from raw roster rows; none of those counts assert complete identity parity.
++- Rankings/accounts: engine, seed and SQL fixtures, mock account UI, guest behavior, accessibility, offline and route checks are local. Production sign-in/account records were not modified. The existing managed database lists production and a named preview; neither is explicitly designated disposable for these runs. The ten real connected tests stay disabled, including registration, sync, private duels and ranking persistence. Do not reuse the existing preview branch or enable real fixtures without separately verifying and obtaining authorization for isolated test data.
++- When the remaining differences are settled or accepted and account smoke passes against a separate disposable target, ask Joan explicitly before replacing the current Worker with a reconstruction. If unavailable, keep live and continue only material, scoped steps; do not loop cosmetic changes.
++
++Local release review on December 5, 00:30 CET: 117 unit tests, 62 Playwright browser checks passed, 10 connected checks intentionally skipped; all 36 guest games start and accept input. Tested keyboard menu EN and ES, offline Snake, representative simulated verified accounts with actual replay validators and all ten daily cards. Next production build and lint passed. Live public homepage returns 200. Cloudflare v11 remains active (deployment 26d5a229). GET confirmed version #11 exists, and the previous #10 version 10cfa609 exists, independently of its deployment ID. No migration, account write, or deployment was attempted.
+diff --git a/tests/e2e/arcade.spec.ts b/tests/e2e/arcade.spec.ts
+index eb92915..3c4a1a7 100644
+--- a/tests/e2e/arcade.spec.ts
++++ b/tests/e2e/arcade.spec.ts
+@@ -28,3 +28,3 @@ for(const game of games){
+     if(engine==='quiz'||engine==='map'){
+-      await stage.locator(engine==='quiz'?'.option':'button').filter({visible:true}).nth(engine==='quiz'?0:3).click();
++      await (engine==='quiz'?stage.locator('.option').first():stage.getByRole('button',{name:'Region A',exact:true})).click();
+       await expect(stage.getByRole('button',{name:'Next round'})).toBeVisible();
+diff --git a/tests/e2e/mobile-menu.spec.ts b/tests/e2e/mobile-menu.spec.ts
+new file mode 100644
+index 0000000..4cb3c19
+--- /dev/null
++++ b/tests/e2e/mobile-menu.spec.ts
+@@ -0,0 +1,29 @@
++import { expect, test } from '@playwright/test';
++
++for (const [locale, open, close] of [
++  ['en', 'Open menu', 'Close menu'],
++  ['es', 'Abrir menú', 'Cerrar menú'],
++] as const) {
++  test(`mobile menu exposes its state and restores keyboard focus in ${locale}`, async ({ page }) => {
++    await page.setViewportSize({ width: 320, height: 640 });
++    await page.goto('/' + locale);
++    await expect(page.locator('html')).toHaveAttribute('data-theme', /dark|light/);
++    const button = page.locator('header').getByRole('button', { name: open });
++    const panel = page.locator('#site-sidebar');
++    await expect(button).toHaveAttribute('aria-controls', 'site-sidebar');
++    await expect(button).toHaveAttribute('aria-expanded', 'false');
++    await expect(panel).not.toBeVisible();
++    await button.focus();
++    await page.keyboard.press('Enter');
++    const expanded = page.locator('header').getByRole('button', { name: close });
++    await expect(expanded).toHaveAttribute('aria-expanded', 'true');
++    const link = panel.locator('.side-nav a').first();
++    await expect(link).toBeFocused();
++    await page.keyboard.press('Tab');
++    await expect(panel.locator('.side-nav a').nth(1)).toBeFocused();
++    await page.keyboard.press('Escape');
++    await expect(panel).not.toBeVisible();
++    await expect(button).toHaveAttribute('aria-expanded', 'false');
++    await expect(button).toBeFocused();
++  });
++}
+diff --git a/tests/e2e/quiz.spec.ts b/tests/e2e/quiz.spec.ts
+index 0311a06..d8e4223 100644
+--- a/tests/e2e/quiz.spec.ts
++++ b/tests/e2e/quiz.spec.ts
+@@ -9,2 +9,3 @@ test('a hard World Cup round offers four credible options, explains mistakes and
+   await page.getByLabel('Difficulty').selectOption('hard');
++  await page.getByLabel('Number of questions').selectOption('5');
+   await page.getByRole('button',{name:'Start game'}).click();
+@@ -12,4 +13,4 @@ test('a hard World Cup round offers four credible options, explains mistakes and
+   const options=stage.locator('.option');
+-  for(let round=1;round<=7;round++){
+-    await expect(stage.locator('.counter')).toHaveText('Round '+round+' / 7');
++  for(let round=1;round<=5;round++){
++    await expect(stage.locator('.counter')).toHaveText('Round '+round+' / 5');
+     const prompt=await stage.locator('.exercise h2').innerText();
+@@ -27,5 +28,5 @@ test('a hard World Cup round offers four credible options, explains mistakes and
+     await expect(stage.getByRole('link',{name:'Source'})).toHaveAttribute('href',/^https:\/\/www\.(?:archives\.)?fifa\.com/);
+-    await stage.getByRole('button',{name:round===7?'See results':'Next round'}).click();
++    await stage.getByRole('button',{name:round===5?'See results':'Next round'}).click();
+   }
+-  await expect(page.locator('.result-number')).toHaveText('600');
++  await expect(page.locator('.result-number')).toHaveText('400');
+ });
+@@ -58,9 +59,10 @@ test('practice avoids replaying questions after a complete round and a reload',a
+     await page.getByLabel('Difficulty').selectOption('hard');
++    await page.getByLabel('Number of questions').selectOption('5');
+     await page.getByRole('button',{name:'Start game'}).click();
+     const prompts: string[]=[];
+-    for(let i=0;i<7;i++){
+-      await expect(stage.locator('.counter')).toHaveText('Round '+(i+1)+' / 7');
++    for(let i=0;i<5;i++){
++      await expect(stage.locator('.counter')).toHaveText('Round '+(i+1)+' / 5');
+       prompts.push(await stage.locator('.exercise h2').innerText());
+       await stage.locator('.option').first().click();
+-      await stage.getByRole('button',{name:i===6?'See results':'Next round'}).click();
++      await stage.getByRole('button',{name:i===4?'See results':'Next round'}).click();
+     }
+@@ -71,4 +73,4 @@ test('practice avoids replaying questions after a complete round and a reload',a
+   const second=await completeRound();
+-  expect(new Set(first).size).toBe(7);
+-  expect(new Set(second).size).toBe(7);
++  expect(new Set(first).size).toBe(5);
++  expect(new Set(second).size).toBe(5);
+   expect(second.filter((prompt)=>first.includes(prompt))).toEqual([]);
