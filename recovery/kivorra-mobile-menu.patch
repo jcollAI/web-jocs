@@ -1,0 +1,128 @@
+From f0ae9d17c5d5c80b69b8ed129ddeff43e74849d1 Mon Sep 17 00:00:00 2001
+From: TEK <tek@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 19:49:18 +0100
+Subject: [PATCH] Make the mobile navigation keyboard accessible
+
+---
+ TESTING.md                    |  7 +++++++
+ components/shell.tsx          | 23 +++++++++++++++++++----
+ tests/e2e/mobile-menu.spec.ts | 29 +++++++++++++++++++++++++++++
+ 3 files changed, 55 insertions(+), 4 deletions(-)
+ create mode 100644 tests/e2e/mobile-menu.spec.ts
+
+diff --git a/TESTING.md b/TESTING.md
+index 9ba4627..f5907cb 100644
+--- a/TESTING.md
++++ b/TESTING.md
+@@ -99,3 +99,10 @@ Els filtres només s’apliquen a la pràctica, no al repte diari ni a la classi
+ - `npm test`: reprodueix les 17 variants de joc amb tres longituds, rebutja traces incompletes o filtres massa curts i valida a PGlite migració, precisió, desempat i dades històriques.
+ - `tests/e2e/question-count.spec.ts`: configuració i finalització a 320 px, cobertura per filtre i reptes fixos; amb `KIVORRA_MOCK_ACCOUNT=true` i `KIVORRA_CF_PREVIEW_ASSETS=1`, comprova l'enviament del tiquet, la reproducció de l'API de proves i la visualització d'encerts.
+ - Aplicar 0011 abans de desplegar l'app actualitzada. La versió anterior continua llegint i escrivint files v1 durant la transició.
++
++### Mobile menu keyboard draft (4 December 2026)
++
++- Isolated draft based on archived Worker v10 source (98cb026), not the active v11 source.
++- Production HTML inspected read-only: the mobile menu control does not expose its expanded state or controlled panel.
++- Playwright/Chromium at 320px verifies both English and Spanish home routes: closed and expanded state, first-link focus, Tab to the next link, Escape closes and returns focus.
++- No deployment. Reapply the patch to the recovered active source, rerun these tests and the normal release suite before publishing.
+diff --git a/components/shell.tsx b/components/shell.tsx
+index 395555b..1b8c25e 100644
+--- a/components/shell.tsx
++++ b/components/shell.tsx
+@@ -1,6 +1,6 @@
+ 'use client';
+ 
+-import { useEffect, useState } from 'react';
++import { useEffect, useRef, useState } from 'react';
+ import Link from 'next/link';
+ import Image from 'next/image';
+ import { usePathname, useRouter } from 'next/navigation';
+@@ -31,6 +31,8 @@ export function Shell({ locale, children, connected = false }: { locale: Locale;
+   const router = useRouter();
+   const [query, setQuery] = useState('');
+   const [menu, setMenu] = useState(false);
++  const menuButton = useRef<HTMLButtonElement>(null);
++  const sidebar = useRef<HTMLElement>(null);
+   const [language, setLanguage] = useState(false);
+   const state = useArcade();
+   const menuItems = [
+@@ -67,6 +69,19 @@ export function Shell({ locale, children, connected = false }: { locale: Locale;
+     }
+   }, []);
+ 
++  useEffect(() => {
++    if (!menu) return;
++    sidebar.current?.querySelector<HTMLAnchorElement>('.side-nav a')?.focus();
++    function onEscape(event: KeyboardEvent) {
++      if (event.key !== 'Escape' || event.defaultPrevented) return;
++      event.preventDefault();
++      setMenu(false);
++      menuButton.current?.focus();
++    }
++    window.addEventListener('keydown', onEscape);
++    return () => window.removeEventListener('keydown', onEscape);
++  }, [menu]);
++
+   function navigation(mobile = false) {
+     const visible = mobile ? menuItems.filter((item) => [undefined, 'games', 'daily', 'favorites', 'profile'].includes(item.key)) : menuItems;
+     return visible.map(({ key, label, short, icon: Icon }) => (
+@@ -81,7 +96,7 @@ export function Shell({ locale, children, connected = false }: { locale: Locale;
+ 
+   return <>
+     <a className="skip-link" href="#content">{t('Skip to content','Saltar al contenido')}</a>
+-    <aside className={'sidebar' + (menu ? ' is-open' : '')}>
++    <aside id="site-sidebar" ref={sidebar} className={'sidebar' + (menu ? ' is-open' : '')}>
+       <BrandLink locale={locale} />
+       <div className="sidebar-content">
+         <nav aria-label={t('Main navigation','Navegación principal')} className="side-nav">{navigation()}</nav>
+@@ -93,10 +108,10 @@ export function Shell({ locale, children, connected = false }: { locale: Locale;
+         </div>
+       </div>
+     </aside>
+-    {menu && <button className="menu-backdrop" type="button" aria-label={t('Close menu','Cerrar menú')} onClick={() => setMenu(false)} />}
++    {menu && <button className="menu-backdrop" type="button" tabIndex={-1} aria-label={t('Close menu','Cerrar menú')} onClick={() => { setMenu(false); menuButton.current?.focus(); }} />}
+     <div className="workspace">
+       <header className="topbar">
+-        <button className="icon-btn mobile-menu" type="button" aria-label={menu ? t('Close menu','Cerrar menú') : t('Open menu','Abrir menú')} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
++        <button className="icon-btn mobile-menu" type="button" ref={menuButton} aria-controls="site-sidebar" aria-expanded={menu} aria-label={menu ? t('Close menu','Cerrar menú') : t('Open menu','Abrir menú')} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
+         <span className="mobile-brand"><BrandLink locale={locale} /></span>
+         <form className="search" role="search" onSubmit={(event) => {
+           event.preventDefault();
+diff --git a/tests/e2e/mobile-menu.spec.ts b/tests/e2e/mobile-menu.spec.ts
+new file mode 100644
+index 0000000..4cb3c19
+--- /dev/null
++++ b/tests/e2e/mobile-menu.spec.ts
+@@ -0,0 +1,29 @@
++import { expect, test } from '@playwright/test';
++
++for (const [locale, open, close] of [
++  ['en', 'Open menu', 'Close menu'],
++  ['es', 'Abrir menú', 'Cerrar menú'],
++] as const) {
++  test(`mobile menu exposes its state and restores keyboard focus in ${locale}`, async ({ page }) => {
++    await page.setViewportSize({ width: 320, height: 640 });
++    await page.goto('/' + locale);
++    await expect(page.locator('html')).toHaveAttribute('data-theme', /dark|light/);
++    const button = page.locator('header').getByRole('button', { name: open });
++    const panel = page.locator('#site-sidebar');
++    await expect(button).toHaveAttribute('aria-controls', 'site-sidebar');
++    await expect(button).toHaveAttribute('aria-expanded', 'false');
++    await expect(panel).not.toBeVisible();
++    await button.focus();
++    await page.keyboard.press('Enter');
++    const expanded = page.locator('header').getByRole('button', { name: close });
++    await expect(expanded).toHaveAttribute('aria-expanded', 'true');
++    const link = panel.locator('.side-nav a').first();
++    await expect(link).toBeFocused();
++    await page.keyboard.press('Tab');
++    await expect(panel.locator('.side-nav a').nth(1)).toBeFocused();
++    await page.keyboard.press('Escape');
++    await expect(panel).not.toBeVisible();
++    await expect(button).toHaveAttribute('aria-expanded', 'false');
++    await expect(button).toBeFocused();
++  });
++}
+-- 
+2.56.1
+
