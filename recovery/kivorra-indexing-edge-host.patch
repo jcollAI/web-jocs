@@ -1,0 +1,193 @@
+From 001a29d840f82d72be83f355f5ad837d1c341245 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sat, 5 Dec 2026 14:01:31 +0100
+Subject: [PATCH] Apply the indexing host policy at the Cloudflare Worker
+ boundary
+
+---
+ SEO-CHECKLIST.md                              |  2 +
+ TESTING.md                                    |  5 +++
+ cloudflare/public-worker.mjs                  | 30 +++++++++++++++
+ next.config.ts                                |  2 +-
+ package.json                                  |  1 +
+ ...workerd.cjs => check-indexing-workerd.mjs} | 38 ++++++++++++++-----
+ wrangler.production.jsonc                     |  2 +-
+ 7 files changed, 68 insertions(+), 12 deletions(-)
+ create mode 100644 cloudflare/public-worker.mjs
+ rename recovery/{check-indexing-workerd.cjs => check-indexing-workerd.mjs} (53%)
+
+diff --git a/SEO-CHECKLIST.md b/SEO-CHECKLIST.md
+index 6b0b88f..b441f8a 100644
+--- a/SEO-CHECKLIST.md
++++ b/SEO-CHECKLIST.md
+@@ -17,3 +17,5 @@ Fonts oficials de [Google Search Essentials](https://developers.google.com/searc
+ - Amb autorització, configura `SITE_URL`, `KIVORRA_INDEXING_ORIGIN` amb el mateix origen HTTPS del domini propi verificat i `ENABLE_INDEXING=true` al build i al runtime. No hi ha cap canvi automàtic de DNS, d'audiència o desplegament. Les URL alternatives queden marcades amb `X-Robots-Tag: noindex, nofollow`. Comprova aquestes capçaleres també amb el Worker real abans de promoure la versió.
+ - El sitemap enumera només la portada, catàleg, categories, guies, reptes, pàgina informativa i jocs en EN/ES. Cerques, preferències, contacte, comptes, duels i API queden fora. Noindex no substitueix ni modifica l'autenticació.
+ - Abans de cap sol·licitud d'AdSense, confirma el host acceptat, privacitat i consentiment aplicable, i revisa que les possibles ubicacions quedin fora de la partida. No afegeixis cap etiqueta publicitària, analítica o d'AdSense en aquest pas.
++
++- Per al Worker públic, `npm run cf:build:public` emparella el build amb la porta externa de `cloudflare/public-worker.mjs`. No activis el mode d'indexació en el build de previsualització ni apunta el Worker directament a OpenNext si s'ha fet aquest build. La configuració de producció versionada compila desactivada per defecte.
+diff --git a/TESTING.md b/TESTING.md
+index 6c45ba4..f3d74a7 100644
+--- a/TESTING.md
++++ b/TESTING.md
+@@ -136,3 +136,8 @@ Els filtres només s’apliquen a la pràctica, no al repte diari ni a la classi
+ - OpenNext compilat aïlladament amb webpack i Wrangler `--dry-run` completen sense desplegar. L'entorn de prova exclou credencials i utilitza el domini fictici `arcade.example.test`.
+ - `KIVORRA_INDEX_TEST_WORKER=/camí/absolut/worker.js node recovery/check-indexing-workerd.cjs` executa el fitxer empaquetat a l'emulador local. El sitemap té 96 URL i comptes, duels, cerques i hosts alternatius estan exclosos.
+ - **No apte per a publicació:** a l'host canònic fictici, el Worker encara retorna `X-Robots-Tag: noindex, nofollow` per a pàgines públiques que en HTML declaren `index, follow`. Aquesta prova ha de passar, amb les exclusions intactes, abans de plantejar canvis.
++
++### Correcció final de la capçalera a l'emulador
++
++- La porta del Worker públic determina l'origen de la petició original sense confiar en capçaleres reenviades. En absència d'origen HTTPS autoritzat, manté noindex, robots tancat i sitemap buit. L'autorització només afecta les pàgines ja marcades com a públiques.
++- El nou `recovery/check-indexing-workerd.mjs` comprova els 96 URL en un OpenNext empaquetat amb Wrangler en mode simulació, més exclusions per compte, duel, cerca, host alternatiu, host reenviat i HTTP. La variant `--disabled` també ha passat. Cap configuració real ha canviat.
+diff --git a/cloudflare/public-worker.mjs b/cloudflare/public-worker.mjs
+new file mode 100644
+index 0000000..4f2283d
+--- /dev/null
++++ b/cloudflare/public-worker.mjs
+@@ -0,0 +1,30 @@
++import worker from '../.open-next/worker.js';
++import {indexingConfig} from '../lib/indexing.ts';
++export * from '../.open-next/worker.js';
++
++// OpenNext may reconstruct the request host internally. The host policy is
++// enforced from the external Request URL, not forwarded headers.
++const publicWorker = {
++  ...worker,
++  async fetch(request,env,ctx){
++    const {indexable,productionOrigin}=indexingConfig(env);
++    const url=new URL(request.url);
++    const approved=indexable&&url.origin===productionOrigin;
++    if(!approved&&(request.method==='GET'||request.method==='HEAD')){
++      const blocked={'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'};
++      if(url.pathname==='/robots.txt')return new Response(request.method==='HEAD'?null:'User-Agent: *\nDisallow: /\n',{
++        headers:{...blocked,'Content-Type':'text/plain; charset=utf-8'},
++      });
++      if(url.pathname==='/sitemap.xml')return new Response(request.method==='HEAD'?null:'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',{
++        headers:{...blocked,'Content-Type':'application/xml; charset=utf-8'},
++      });
++    }
++    const response=await worker.fetch(request,env,ctx);
++    if(approved||/\bnoindex\b/i.test(response.headers.get('X-Robots-Tag')??''))return response;
++    const guarded=new Response(response.body,response);
++    guarded.headers.append('X-Robots-Tag','noindex, nofollow');
++    return guarded;
++  },
++};
++
++export default publicWorker;
+diff --git a/next.config.ts b/next.config.ts
+index 94e4db4..265e0c7 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -31,7 +31,7 @@ export default {
+         ...(!indexable ? [noIndex] : []),
+       ],
+     }, ...(indexableHost ? [
+-      {source:'/:path*', missing:[{type:'host' as const,value:indexableHost.replaceAll('.', '\\.') }], headers:[noIndex]},
++      ...(process.env.KIVORRA_EDGE_HOST_GUARD === '1' ? [] : [{source:'/:path*', missing:[{type:'host' as const,value:indexableHost.replaceAll('.', '\\.') }], headers:[noIndex]}]),
+       ...[...utilityPaths,'/api','/auth'].map(path=>({source:path+'/:path*',headers:[noIndex]})),
+       ...['/en/games','/es/juegos'].map(path=>({source:path,has:[{type:'query' as const,key:'q'}],headers:[noIndex]})),
+     ] : [])];
+diff --git a/package.json b/package.json
+index cb2d4f7..6fcab09 100644
+--- a/package.json
++++ b/package.json
+@@ -19,6 +19,7 @@
+     "prebuild": "npm run covers:verify",
+     "pretest": "npm run covers:verify",
+     "cf:build": "ENABLE_INDEXING=false KIVORRA_CF_PREVIEW_ASSETS=1 opennextjs-cloudflare build",
++    "cf:build:public": "KIVORRA_EDGE_HOST_GUARD=1 KIVORRA_CF_PREVIEW_ASSETS=1 opennextjs-cloudflare build --config wrangler.production.jsonc",
+     "cf:local": "wrangler dev --local --ip 127.0.0.1",
+     "cf:check": "wrangler deploy --dry-run",
+     "db:migrate": "node scripts/migrate-neon.mjs --apply"
+diff --git a/recovery/check-indexing-workerd.cjs b/recovery/check-indexing-workerd.mjs
+similarity index 53%
+rename from recovery/check-indexing-workerd.cjs
+rename to recovery/check-indexing-workerd.mjs
+index 122f458..99f0c24 100644
+--- a/recovery/check-indexing-workerd.cjs
++++ b/recovery/check-indexing-workerd.mjs
+@@ -1,7 +1,7 @@
+-const assert = require('node:assert/strict');
+-const fs = require('node:fs');
+-const path = require('node:path');
+-const {Miniflare} = require('miniflare');
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import path from 'node:path';
++import {Miniflare} from 'miniflare';
+ 
+ // Point only to the local "wrangler --dry-run" output. Requests go to workerd,
+ // never to the public site or to a real domain, ad or account service.
+@@ -9,6 +9,8 @@ const artifact = process.env.KIVORRA_INDEX_TEST_WORKER;
+ assert.ok(artifact && path.isAbsolute(artifact), 'Set the absolute path of the local dry-run worker.js');
+ const origin = 'https://arcade.example.test';
+ const env = {ENABLE_INDEXING:'true',SITE_URL:origin,KIVORRA_INDEXING_ORIGIN:origin};
++const disabled=process.argv.includes('--disabled');
++if(disabled)env.ENABLE_INDEXING='false';
+ const mf = new Miniflare({workers:[{config:{
+   name:'kivorra-indexing-test-local',compatibilityDate:'2026-12-02',compatibilityFlags:['nodejs_compat'],
+   manifest:{mainModule:'worker.js',modulesRoot:path.dirname(artifact),modules:{'worker.js':{type:'esm',contents:fs.readFileSync(artifact,'utf8')}}},
+@@ -17,24 +19,40 @@ const mf = new Miniflare({workers:[{config:{
+ }}]});
+ 
+ (async()=>{
+-  const text = async (target,route) => {
+-    const response=await mf.dispatchFetch(target+route);
++  const text = async (target,route,headers) => {
++    const response=await mf.dispatchFetch(target+route,{headers});
+     assert.equal(response.status,200,route);
+     return {html:await response.text(),tag:response.headers.get('x-robots-tag')??''};
+   };
+   try{
++    if(disabled){
++      for(const path of ['/en','/es','/en/games/capital-challenge']){
++        assert.match((await text(origin,path)).tag,/noindex/i,path);
++      }
++      assert.match((await text(origin,'/robots.txt')).html,/Disallow: \/\s*$/m);
++      assert.doesNotMatch((await text(origin,'/sitemap.xml')).html,/<loc>/);
++      console.log('PASS workerd: runtime without indexing permission protects even an enabled artifact');
++      return;
++    }
+     const exclusions = await Promise.all([
+       text('https://alternate.workers.dev','/en'),text(origin,'/en/account'),
++      text('https://alternate.workers.dev','/en',{'x-forwarded-host':'arcade.example.test'}),
++      text('http://arcade.example.test','/en'),
+       text(origin,'/es/duelos'),text(origin,'/en/games?q=radar'),
+     ]);
+     for(const result of exclusions) assert.match(result.tag,/noindex/i);
+-    assert.equal([...((await text(origin,'/sitemap.xml')).html.matchAll(/<loc>/g))].length,96);
+-    for(const route of ['/en','/es','/en/games/capital-challenge']){
++    assert.match((await text('https://alternate.workers.dev','/robots.txt')).html,/Disallow: \/\s*$/m);
++    assert.doesNotMatch((await text('https://alternate.workers.dev','/sitemap.xml')).html,/<loc>/);
++    const paths=[...(await text(origin,'/sitemap.xml')).html.matchAll(/<loc>https:\/\/arcade\.example\.test(\/[^<]*)<\/loc>/g)].map(x=>x[1]);
++    assert.equal(paths.length,96);
++    assert.equal(new Set(paths).size,96);
++    const check=async route=>{
+       const result=await text(origin,route);
+       assert.match(result.html,/<meta name="robots" content="index, follow"/i);
+       assert.ok(result.html.includes('href="'+origin+route+'"'),route);
+       assert.doesNotMatch(result.tag,/noindex/i,'HTTP contradicts HTML on approved '+route);
+-    }
+-    console.log('PASS workerd: approved public routes indexable; accounts, aliases and search remain noindex');
++    };
++    for(let i=0;i<paths.length;i+=8)await Promise.all(paths.slice(i,i+8).map(check));
++    console.log('PASS workerd: 96 approved public routes indexable; accounts, aliases and search remain noindex');
+   } finally {await mf.dispose();}
+ })().catch(error=>{console.error(error);process.exit(1);});
+diff --git a/wrangler.production.jsonc b/wrangler.production.jsonc
+index da8eb5b..54a53be 100644
+--- a/wrangler.production.jsonc
++++ b/wrangler.production.jsonc
+@@ -1,7 +1,7 @@
+ {
+   "$schema": "./node_modules/wrangler/config-schema.json",
+   "name": "silent-snow-7c62",
+-  "main": ".open-next/worker.js",
++  "main": "./cloudflare/public-worker.mjs",
+   "compatibility_date": "2026-12-02",
+   "compatibility_flags": ["nodejs_compat"],
+   "workers_dev": false,
+-- 
+2.56.1
+
