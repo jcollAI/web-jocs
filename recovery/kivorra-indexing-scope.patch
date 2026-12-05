@@ -1,0 +1,370 @@
+From 82490ee58a2d6af24f5d8ceadaca6b6952de45b2 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sat, 5 Dec 2026 13:13:01 +0100
+Subject: [PATCH] Keep future search indexing scoped to public pages and an
+ approved host
+
+---
+ .env.example                      |  2 +
+ PROGRESS.md                       |  5 +++
+ SEO-CHECKLIST.md                  |  7 ++++
+ TASKS.md                          |  5 +++
+ TESTING.md                        |  6 +++
+ app/[locale]/[section]/page.tsx   |  5 ++-
+ app/robots.ts                     |  3 +-
+ app/sitemap.ts                    |  3 +-
+ lib/brand.ts                      | 11 ++++--
+ lib/indexing.ts                   | 40 +++++++++++++++++++
+ next.config.ts                    | 19 +++++++--
+ recovery/check-indexing-local.mjs | 64 +++++++++++++++++++++++++++++++
+ tests/unit/seo.test.ts            | 20 ++++++++++
+ 13 files changed, 179 insertions(+), 11 deletions(-)
+ create mode 100644 lib/indexing.ts
+ create mode 100644 recovery/check-indexing-local.mjs
+
+diff --git a/.env.example b/.env.example
+index 6b1ca6c..9aa0069 100644
+--- a/.env.example
++++ b/.env.example
+@@ -8,6 +8,8 @@ NEON_AUTH_SELF_DELETE_ENABLED=false
+ COMPETITION_SECRET=
+ # Production origin. Search indexing requires this and the subsequent opt-in.
+ SITE_URL=
++# Explicit approved HTTPS custom origin, must equal SITE_URL; leave empty in previews.
++KIVORRA_INDEXING_ORIGIN=
+ ENABLE_INDEXING=false
+ # Future approved integrations. No analytics or ad scripts load by default.
+ NEXT_PUBLIC_GA_MEASUREMENT_ID=
+diff --git a/PROGRESS.md b/PROGRESS.md
+index 0a3eec5..8eb3748 100644
+--- a/PROGRESS.md
++++ b/PROGRESS.md
+@@ -50,3 +50,8 @@
+ - Els 17 jocs de preguntes en rondes (opcions, resposta escrita, comparació i mapes) ofereixen només 5, 10, 15 o 20 preguntes, segons el banc i el filtre. Les comparacions noves no reutilitzen la mateixa parella al revés. S'exclouen els reptes diaris, l'infinit i els jocs d'un únic problema com Time Stack i Player Radar.
+ - El rànquing verificat en Normal i sense filtres d'inici compara la millor precisió d'una sola partida, amb més encerts en aquella partida com a desempat. El servidor lliga el nombre triat al tiquet i només compta partides completes. Els punts locals i els rànquings dels altres jocs continuen igual.
+ - La migració 0011 afegeix el denominador i conserva les partides anteriors de longitud coneguda. No s'estima el percentatge dels antics Higher|Lower sense denominador verificable; encara consten a l'historial i l'exportació.
++
++## 5 de desembre de 2026 · preparació de cerca (esborrany, no publicat)
++
++- La indexació té una llista de pàgines públiques i requereix un segon origen HTTPS explícit que coincideixi amb el canònic. Cap desplegament, domini, anunci ni verificació de Google s'han activat.
++- Les cerques amb paràmetres, les rutes de compte i altres utilitats queden fora de l'índex, igual que els hosts alternatius per capçalera. No s'ha canviat el comportament del joc, el rànquing, l'autenticació ni la previsualització privada.
+diff --git a/SEO-CHECKLIST.md b/SEO-CHECKLIST.md
+index 3661b63..6b0b88f 100644
+--- a/SEO-CHECKLIST.md
++++ b/SEO-CHECKLIST.md
+@@ -10,3 +10,10 @@
+ - [ ] Mesurar LCP, INP i CLS en camp quan hi hagi prou trànsit. Consulta TESTING.md per a les dades de laboratori.
+ 
+ Fonts oficials de [Google Search Essentials](https://developers.google.com/search/docs/fundamentals/get-started), [versions localitzades](https://developers.google.com/search/docs/specialty/international/localized-versions) i [polítiques de spam](https://developers.google.com/search/docs/essentials/spam-policies).
++
++## Activació limitada · esborrany de recuperació
++
++- Conserva `ENABLE_INDEXING=false` i deixa `KIVORRA_INDEXING_ORIGIN` buit en producció i en totes les previsualitzacions fins que el titular aprovi el canvi. El build Cloudflare de previsualització continua forçant l'opt-out.
++- Amb autorització, configura `SITE_URL`, `KIVORRA_INDEXING_ORIGIN` amb el mateix origen HTTPS del domini propi verificat i `ENABLE_INDEXING=true` al build i al runtime. No hi ha cap canvi automàtic de DNS, d'audiència o desplegament. Les URL alternatives queden marcades amb `X-Robots-Tag: noindex, nofollow`. Comprova aquestes capçaleres també amb el Worker real abans de promoure la versió.
++- El sitemap enumera només la portada, catàleg, categories, guies, reptes, pàgina informativa i jocs en EN/ES. Cerques, preferències, contacte, comptes, duels i API queden fora. Noindex no substitueix ni modifica l'autenticació.
++- Abans de cap sol·licitud d'AdSense, confirma el host acceptat, privacitat i consentiment aplicable, i revisa que les possibles ubicacions quedin fora de la partida. No afegeixis cap etiqueta publicitària, analítica o d'AdSense en aquest pas.
+diff --git a/TASKS.md b/TASKS.md
+index a7f60dc..37a054a 100644
+--- a/TASKS.md
++++ b/TASKS.md
+@@ -35,3 +35,8 @@
+ 
+ - [x] Selector per capacitat real, validació del tiquet i rànquing per percentatge verificat amb desempat per encerts.
+ - [ ] Aplicar la migració 0011 abans de cap publicació autoritzada i verificar una partida a l'entorn connectat.
++
++## Preparació de cerca a la còpia de recuperació
++
++- [x] Definir l'origen permès i separar el sitemap i els documents públics de les rutes d'usuari, del cercador i les API.
++- [ ] Verificar el comportament a Cloudflare en un entorn aïllat i obtenir autorització separada abans d'un canvi d'indexació real. Les proves de comptes amb Neon aïllat i l'autorització per substituir la versió pública continuen sent prerequisits. Revisió d'AdSense separada.
+diff --git a/TESTING.md b/TESTING.md
+index 7570092..9a618c3 100644
+--- a/TESTING.md
++++ b/TESTING.md
+@@ -124,3 +124,9 @@ Els filtres només s’apliquen a la pràctica, no al repte diari ni a la classi
+ - Production HTML inspected read-only: the mobile menu control does not expose its expanded state or controlled panel.
+ - Playwright/Chromium at 320px verifies both English and Spanish home routes: closed and expanded state, first-link focus, Tab to the next link, Escape closes and returns focus.
+ - No deployment. Reapply the patch to the recovered active source, rerun these tests and the normal release suite before publishing.
++
++## 5 de desembre · indexació aïllada (no publicada)
++
++- 127 proves unitàries, lint i dues builds Next amb TypeScript superades (mode desactivat i host HTTPS fictici activat).
++- `recovery/check-indexing-local.mjs`: 96 URL canòniques EN/ES amb resposta 200, canonical i meta verificats; cerques, comptes, duels, preferències, contacte i API queden fora. Prova del host alternatiu amb capçalera noindex, i del mode desactivat amb sitemap buit i denegació al robots.
++- Quatre proves Playwright de convidat, mòbil, SEO de previsualització i joc diari, amb el mode desactivat. Deu targetes diàries EN/ES coincideixen amb els originals. No s'han fet proves de compte reals ni integració d'AdSense.
+diff --git a/app/[locale]/[section]/page.tsx b/app/[locale]/[section]/page.tsx
+index 71c3072..8d29a3d 100644
+--- a/app/[locale]/[section]/page.tsx
++++ b/app/[locale]/[section]/page.tsx
+@@ -5,6 +5,7 @@ import { brand } from '@/lib/brand';
+ import { categoryIds, categories, categoryPath, gameById, gamePath, games } from '@/lib/catalog';
+ import { pagePath, isLocale, say, sectionFromPath, type Locale, type Section } from '@/lib/i18n';
+ import { normalize } from '@/lib/games/random';
++import { isPublicSection } from '@/lib/indexing';
+ import { seo } from '@/lib/seo';
+ import { authConfigured,currentUser } from '@/lib/server/auth';
+ import { db,playerQueries,privilegedConfigured } from '@/lib/server/db';
+@@ -24,13 +25,13 @@ const title=(key:Section,locale:Locale)=>({
+   guides:['Game guides','Guías de juego'], contact:['Send feedback','Enviar comentarios'],
+   account:['Account','Cuenta'], admin:['Moderation','Moderación'], duels:['Private duels','Duelos privados'],
+ }[key][locale==='en'?0:1]);
+-export async function generateMetadata({params}:Props) {
++export async function generateMetadata({params,searchParams}:Props) {
+   const {locale,section}=await params;
+   if(!isLocale(locale))return {};
+   const key=sectionFromPath(locale,section);
+   if(!key)return {};
+   const data=seo(locale,title(key,locale),brand.description[locale],(lang)=>pagePath(lang,key));
+-  return ['account','admin','settings','profile','favorites','rankings','contact','terms','privacy','cookies','duels'].includes(key)?
++  return (!isPublicSection(key)||(key==='games'&&Object.hasOwn(await searchParams,'q')))?
+     {...data,robots:{index:false,follow:false}}:data;
+ }
+ const str=(value:string|string[]|undefined)=>typeof value==='string'?value:undefined;
+diff --git a/app/robots.ts b/app/robots.ts
+index 3759fc8..c46921a 100644
+--- a/app/robots.ts
++++ b/app/robots.ts
+@@ -1,8 +1,9 @@
+ import type { MetadataRoute } from 'next';
++import { crawlExcludedPaths } from '@/lib/indexing';
+ import { indexable, productionOrigin } from '@/lib/brand';
+ 
+ export default function robots(): MetadataRoute.Robots {
+   return indexable
+-    ? { rules: { userAgent: '*', allow: '/', disallow: ['/api/', '/auth/', '/en/account', '/es/cuenta', '/en/admin', '/es/administracion'] }, sitemap: productionOrigin + '/sitemap.xml' }
++    ? { rules: { userAgent: '*', allow: '/', disallow: crawlExcludedPaths }, sitemap: productionOrigin + '/sitemap.xml' }
+     : { rules: { userAgent: '*', disallow: '/' } };
+ }
+diff --git a/app/sitemap.ts b/app/sitemap.ts
+index 528a6de..2bb0c3b 100644
+--- a/app/sitemap.ts
++++ b/app/sitemap.ts
+@@ -1,12 +1,13 @@
+ import type { MetadataRoute } from 'next';
+ import { categoryIds, games, categoryPath, gamePath } from '@/lib/catalog';
++import { publicSections } from '@/lib/indexing';
+ import { indexable, productionOrigin } from '@/lib/brand';
+ import { locales, pagePath, type Locale } from '@/lib/i18n';
+ export default function sitemap(): MetadataRoute.Sitemap {
+   if (!indexable) return [];
+   const entries: Array<(locale: Locale) => string> = [
+     (locale) => pagePath(locale),
+-    ...(['games', 'categories', 'daily', 'about', 'guides'] as const).map((section) => (locale: Locale) => pagePath(locale, section)),
++    ...publicSections.map((section) => (locale: Locale) => pagePath(locale, section)),
+     ...categoryIds.map((id) => (locale: Locale) => categoryPath(locale, id)),
+     ...games.map((entry) => (locale: Locale) => gamePath(locale, entry)),
+   ];
+diff --git a/lib/brand.ts b/lib/brand.ts
+index 770ec66..ed08988 100644
+--- a/lib/brand.ts
++++ b/lib/brand.ts
+@@ -1,3 +1,5 @@
++import { indexingConfig } from './indexing';
++
+ export const brand = {
+   name: 'Kivorra',
+   color: '#a489ff',
+@@ -8,6 +10,9 @@ export const brand = {
+   },
+ } as const;
+ 
+-export const productionOrigin = process.env.SITE_URL?.replace(/\/$/, '');
+-export const indexable = process.env.ENABLE_INDEXING === 'true' && Boolean(productionOrigin) &&
+-  (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production');
++export const {productionOrigin,indexable}=indexingConfig({
++  SITE_URL: process.env.SITE_URL,
++  KIVORRA_INDEXING_ORIGIN: process.env.KIVORRA_INDEXING_ORIGIN,
++  ENABLE_INDEXING: process.env.ENABLE_INDEXING,
++  VERCEL_ENV: process.env.VERCEL_ENV,
++});
+diff --git a/lib/indexing.ts b/lib/indexing.ts
+new file mode 100644
+index 0000000..1e8dd1d
+--- /dev/null
++++ b/lib/indexing.ts
+@@ -0,0 +1,40 @@
++import { locales, pagePath, type Section } from './i18n';
++
++export const publicSections = ['games', 'categories', 'daily', 'about', 'guides'] as const satisfies readonly Section[];
++const publicSectionSet = new Set<Section>(publicSections);
++export const isPublicSection = (section: Section) => publicSectionSet.has(section);
++
++// Settings and utility routes are not landing pages. Their metadata must remain
++// readable as noindex; never rely on robots.txt to protect an account.
++const utilitySections = [
++  'rankings','favorites','profile','settings','privacy','cookies','terms','contact','account','admin','duels',
++] as const satisfies readonly Section[];
++export const utilityPaths = locales.flatMap(locale => utilitySections.map(section => pagePath(locale, section)));
++export const crawlExcludedPaths = [
++  '/api/', '/auth/',
++  ...locales.flatMap(locale => (['account','admin','duels'] as const).map(section => pagePath(locale, section))),
++];
++
++type Variables = Partial<Record<'SITE_URL'|'ENABLE_INDEXING'|'KIVORRA_INDEXING_ORIGIN'|'VERCEL_ENV', string>>;
++
++function httpsSite(value?: string) {
++  try {
++    const url = new URL(value ?? '');
++    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
++        url.pathname !== '/' || url.search || url.hash) return;
++    if (!/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]+$/.test(url.hostname)) return;
++    return url;
++  } catch { return; }
++}
++
++export function indexingConfig(env: Variables) {
++  const site = httpsSite(env.SITE_URL);
++  const approved = httpsSite(env.KIVORRA_INDEXING_ORIGIN);
++  const productionOrigin = site?.origin;
++  const approvedHost = approved?.hostname;
++  const hostedPreview = approvedHost &&
++    /(?:^|\.)(?:workers\.dev|pages\.dev|vercel\.app|chatgpt\.site|netlify\.app)$/.test(approvedHost);
++  const indexable = env.ENABLE_INDEXING === 'true' && Boolean(site && approved && site.origin === approved.origin && !hostedPreview) &&
++    (!env.VERCEL_ENV || env.VERCEL_ENV === 'production');
++  return {productionOrigin, indexable, indexableHost:indexable ? approvedHost : undefined};
++}
+diff --git a/next.config.ts b/next.config.ts
+index 73e1425..94e4db4 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -1,7 +1,14 @@
+ import type { NextConfig } from 'next';
+ 
+-const indexable = process.env.ENABLE_INDEXING === 'true' && Boolean(process.env.SITE_URL) &&
+-  (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production');
++import { indexingConfig, utilityPaths } from './lib/indexing';
++
++const {indexable,indexableHost} = indexingConfig({
++  SITE_URL: process.env.SITE_URL,
++  KIVORRA_INDEXING_ORIGIN: process.env.KIVORRA_INDEXING_ORIGIN,
++  ENABLE_INDEXING: process.env.ENABLE_INDEXING,
++  VERCEL_ENV: process.env.VERCEL_ENV,
++});
++const noIndex = { key: 'X-Robots-Tag', value: 'noindex, nofollow' };
+ const development = process.env.NODE_ENV === 'development';
+ 
+ export default {
+@@ -21,8 +28,12 @@ export default {
+           `script-src 'self' 'unsafe-inline'${development ? " 'unsafe-eval'" : ''}`,
+           "connect-src 'self'", "form-action 'self'", "worker-src 'self' blob:", "manifest-src 'self'",
+         ].join('; ') },
+-        ...(!indexable ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] : []),
++        ...(!indexable ? [noIndex] : []),
+       ],
+-    }];
++    }, ...(indexableHost ? [
++      {source:'/:path*', missing:[{type:'host' as const,value:indexableHost.replaceAll('.', '\\.') }], headers:[noIndex]},
++      ...[...utilityPaths,'/api','/auth'].map(path=>({source:path+'/:path*',headers:[noIndex]})),
++      ...['/en/games','/es/juegos'].map(path=>({source:path,has:[{type:'query' as const,key:'q'}],headers:[noIndex]})),
++    ] : [])];
+   },
+ } satisfies NextConfig;
+diff --git a/recovery/check-indexing-local.mjs b/recovery/check-indexing-local.mjs
+new file mode 100644
+index 0000000..759d590
+--- /dev/null
++++ b/recovery/check-indexing-local.mjs
+@@ -0,0 +1,64 @@
++import assert from 'node:assert/strict';
++import http from 'node:http';
++
++const port=Number(process.env.KIVORRA_INDEX_TEST_PORT);
++assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,'Use the isolated local Next server port');
++const domain='arcade.example.test';
++const request=(path,host=domain)=>new Promise((resolve,reject)=>{
++  const req=http.get({hostname:'127.0.0.1',port,path,headers:{Host:host}},res=>{
++    res.setEncoding('utf8');let body='';
++    res.on('data',chunk=>{body+=chunk;});
++    res.on('end',()=>resolve({body,status:res.statusCode,headers:res.headers}));
++    res.on('error',reject);
++  });
++  req.setTimeout(15000,()=>req.destroy(new Error('Local response timed out: '+path)));
++  req.on('error',reject);
++});
++const noIndex=r=>/\bnoindex\b/i.test(r.headers['x-robots-tag']??'');
++const metaNoIndex=r=>/<meta\s+name="robots"\s+content="[^"]*noindex/i.test(r.body);
++const metaIndex=r=>/<meta\s+name="robots"\s+content="index, follow"/i.test(r.body);
++const robots=await request('/robots.txt');
++const sitemap=await request('/sitemap.xml');
++if(process.argv.includes('--disabled')){
++  assert.match(robots.body,/Disallow: \/\s*$/m);
++  assert.doesNotMatch(sitemap.body,/<loc>/);
++  for(const path of ['/en','/es','/en/games/capital-challenge','/en/account','/es/duelos']){
++    const r=await request(path);assert.equal(r.status,200,path);
++    assert.ok(noIndex(r)&&metaNoIndex(r),path);
++  }
++  console.log('PASS default-off build: robots blocks crawling, sitemap empty, EN/ES public and private pages noindex');
++  process.exit(0);
++}
++assert.equal(robots.status,200);
++assert.match(robots.body,/Sitemap: https:\/\/arcade\.example\.test\/sitemap\.xml/);
++for(const path of ['/api/','/auth/','/en/account','/es/cuenta','/en/duels','/es/duelos'])
++  assert.ok(robots.body.includes('Disallow: '+path),path);
++assert.equal(sitemap.status,200);
++const paths=[...sitemap.body.matchAll(/<loc>https:\/\/arcade\.example\.test(\/[^<]*)<\/loc>/g)].map(x=>x[1]);
++assert.equal(paths.length,96);
++assert.equal(new Set(paths).size,paths.length);
++assert.equal(paths.filter(x=>x.startsWith('/en/')).length,47);
++assert.equal(paths.filter(x=>x.startsWith('/es/')).length,47);
++assert.doesNotMatch(sitemap.body,/<loc>[^<]+\/(account|duels|favorites|profile|settings|cuenta|duelos|favoritos|perfil|ajustes)<\/loc>/);
++for(let index=0;index<paths.length;index+=8){
++  await Promise.all(paths.slice(index,index+8).map(async path=>{
++    const r=await request(path);
++    assert.equal(r.status,200,path);
++    assert.ok(metaIndex(r)&&!noIndex(r),path);
++    assert.ok(r.body.includes('<link rel="canonical" href="https://'+domain+path+'"'),path);
++  }));
++}
++for(const path of ['/en','/es','/en/games/capital-challenge','/sitemap.xml']){
++  assert.ok(noIndex(await request(path,'alternate.workers.dev')),path);
++}
++for(const path of ['/en/games?q=radar','/es/juegos?q=capital','/en/account','/es/cuenta','/en/favorites','/es/perfil','/en/settings','/es/duelos','/en/privacy','/es/contacto']){
++  const r=await request(path);
++  assert.equal(r.status,200,path);
++  assert.ok(metaNoIndex(r)&&noIndex(r),path);
++}
++for(const path of ['/en/admin','/es/administracion','/api/nonexistent','/auth/nonexistent']){
++  assert.ok(noIndex(await request(path)),path);
++}
++assert.equal((await request('/ads.txt')).status,404);
++assert.doesNotMatch((await request('/en')).body,/<script[^>]+(?:googlesyndication|adsbygoogle)/i);
++console.log('PASS 96 canonical EN/ES URLs; aliases, search, utility and private routes noindex; ads disabled');
+diff --git a/tests/unit/seo.test.ts b/tests/unit/seo.test.ts
+index 1414de1..a27ce14 100644
+--- a/tests/unit/seo.test.ts
++++ b/tests/unit/seo.test.ts
+@@ -1,9 +1,11 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
++import { indexingConfig,isPublicSection,utilityPaths } from '../../lib/indexing';
+ 
+ test('authorized production origin emits reciprocal canonicals and an indexable sitemap',async()=>{
+   process.env.SITE_URL='https://arcade.example.test';
+   process.env.ENABLE_INDEXING='true';
++  process.env.KIVORRA_INDEXING_ORIGIN='https://arcade.example.test';
+   delete process.env.VERCEL_ENV;
+   const [{default:sitemap},{default:robots},{seo}]=await Promise.all([
+     import('../../app/sitemap'),import('../../app/robots'),import('../../lib/seo'),
+@@ -17,3 +19,21 @@ test('authorized production origin emits reciprocal canonicals and an indexable
+   assert.equal(robots().sitemap,'https://arcade.example.test/sitemap.xml');
+   assert.equal(seo('en','Arcade','Test',(locale)=>'/'+locale).alternates?.canonical,'/en');
+ });
++
++test('indexing requires an explicit matching custom HTTPS origin and rejects preview hosts',()=>{
++  const ready={SITE_URL:'https://arcade.example.test/',KIVORRA_INDEXING_ORIGIN:'https://arcade.example.test',ENABLE_INDEXING:'true'};
++  assert.deepEqual(indexingConfig(ready),{productionOrigin:'https://arcade.example.test',indexable:true,indexableHost:'arcade.example.test'});
++  for(const env of [
++    {...ready,ENABLE_INDEXING:'false'},
++    {...ready,KIVORRA_INDEXING_ORIGIN:undefined},
++    {...ready,SITE_URL:'https://different.example.test'},
++    {...ready,VERCEL_ENV:'preview'},
++    ...['http://arcade.example.test','https://arcade.example.test:8443','https://localhost','https://127.0.0.1',
++      'https://worker.account.workers.dev','https://staging.site.pages.dev','https://abc.chatgpt.site',
++      'https://test.vercel.app','https://arcade.example.test/game','https://user@arcade.example.test',
++      'https://arcade.example.test/?q=1'].map(origin=>({...ready,SITE_URL:origin,KIVORRA_INDEXING_ORIGIN:origin})),
++  ])assert.equal(indexingConfig(env).indexable,false,JSON.stringify(env));
++  for(const key of ['account','admin','duels','favorites','profile','contact','privacy'] as const)
++    assert.equal(isPublicSection(key),false);
++  assert.equal(utilityPaths.length,22);
++});
+-- 
+2.56.1
+
