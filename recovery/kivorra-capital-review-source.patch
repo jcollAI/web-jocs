@@ -1,0 +1,269 @@
+From 3a30b2111d95fc4c04f22b3c5e1d23d9ff30f61e Mon Sep 17 00:00:00 2001
+From: TEK <tek@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 01:02:49 +0100
+Subject: [PATCH] Restore four sourced capital and government seat practice
+ prompts
+
+---
+ lib/games/capital-practice-notes.ts   | 49 +++++++++++++++++++++++++++
+ lib/games/geography-expanded.ts       |  5 ++-
+ lib/games/quiz-geography.ts           | 18 +++++-----
+ recovery/STATUS.md                    | 11 ++++++
+ tests/e2e/quiz-filters.spec.ts        | 34 +++++++++++++++++++
+ tests/unit/games.test.ts              |  2 +-
+ tests/unit/geography-recovery.test.ts | 30 ++++++++++++++--
+ 7 files changed, 136 insertions(+), 13 deletions(-)
+ create mode 100644 lib/games/capital-practice-notes.ts
+
+diff --git a/lib/games/capital-practice-notes.ts b/lib/games/capital-practice-notes.ts
+new file mode 100644
+index 0000000..12ad118
+--- /dev/null
++++ b/lib/games/capital-practice-notes.ts
+@@ -0,0 +1,49 @@
++import { bilingual as b, type Text } from '../i18n';
++
++type ReviewedSeat = {
++  answer: Text;
++  prompt: Text;
++  explanation: Text;
++  source: string;
++  alternatives: Text[];
++  districtsOnly?: boolean;
++};
++
++// Editorial facts for guest practice only. These sit outside the pinned
++// geographic import and must never feed the historical ranked or daily bank.
++export const reviewedSeats: Readonly<Record<string, ReviewedSeat>> = {
++  gnq: {
++    answer: b('Ciudad de la Paz','Ciudad de la Paz'),
++    prompt: b('Which city did Equatorial Guinea declare its capital in January 2026?','¿Qué ciudad declaró Guinea Ecuatorial capital en enero de 2026?'),
++    explanation: b('The January 2026 decree named Ciudad de la Paz. Malabo was the previous capital.',
++      'El decreto de enero de 2026 designó Ciudad de la Paz. Malabo era la capital anterior.'),
++    source: 'https://www.guineaecuatorialpress.com/noticias/decreto_ley_por_el_que_se_declara_la_ciudad_de_la_paz_djibloho_capital_de_la_republica_de_guinea_ecuatorial',
++    alternatives: [b('Malabo','Malabo'),b('Bata','Bata'),b('Ebebiyín','Ebebiyín')],
++  },
++  lka: {
++    answer: b('Sri Jayewardenepura Kotte','Sri Jayewardenepura Kotte'),
++    prompt: b('Which city is the seat of Sri Lanka’s Parliament?','¿En qué ciudad tiene su sede el Parlamento de Sri Lanka?'),
++    explanation: b('Parliament moved from Colombo to Sri Jayewardenepura Kotte in 1982.',
++      'El Parlamento se trasladó de Colombo a Sri Jayewardenepura Kotte en 1982.'),
++    source: 'https://www.parliament.lk/en/learn/handbook-of-parliament/evolution-of-the-parliamentary-system',
++    alternatives: [b('Colombo','Colombo'),b('Kandy','Kandy'),b('Galle','Galle')],
++  },
++  nru: {
++    answer: b('Yaren','Yaren'),
++    prompt: b('Nauru has no official capital. Which district contains its main government offices?',
++      'Nauru no tiene capital oficial. ¿En qué distrito se concentran sus principales oficinas gubernamentales?'),
++    explanation: b('Yaren is the administrative district where the main government offices are concentrated, not an official capital.',
++      'Yaren es el distrito donde se concentran las principales oficinas gubernamentales, no una capital oficial.'),
++    source: 'https://www.dfat.gov.au/sites/default/files/nauru%20sust%20dev%20strat%20-%20pts1to5.pdf#page=7',
++    alternatives: [b('Aiwo','Aiwo'),b('Anabar','Anabar'),b('Meneng','Meneng')],
++    districtsOnly: true,
++  },
++  swz: {
++    answer: b('Mbabane','Mbabane'),
++    prompt: b('Which city is Eswatini’s administrative capital?','¿Cuál es la capital administrativa de Esuatini?'),
++    explanation: b('Mbabane is the administrative capital; Parliament is in Lobamba.',
++      'Mbabane es la capital administrativa; el Parlamento está en Lobamba.'),
++    source: 'https://www.gov.sz/images/Bank-of-Eswatini-Information-Statement-Executed.pdf#page=11',
++    alternatives: [b('Lobamba','Lobamba'),b('Manzini','Manzini'),b('Siteki','Siteki')],
++  },
++};
+diff --git a/lib/games/geography-expanded.ts b/lib/games/geography-expanded.ts
+index 2c12a77..6c962b0 100644
+--- a/lib/games/geography-expanded.ts
++++ b/lib/games/geography-expanded.ts
+@@ -1,5 +1,6 @@
+ import { bilingual as b } from '../i18n';
+ import type { Country } from './questions';
++import { reviewedSeats } from './capital-practice-notes';
+ import data from './content/geography-practice-v1.json';
+ 
+ const localized: Readonly<Record<string, string>> = {
+@@ -16,7 +17,9 @@ for(const row of data){
+   const [iso,flag,en,es,capital,region,subregion] = row as [string,string,string,string,string|null,string,string];
+   const entry={iso,flag,name:b(en,es),capital:b(capital??'',capital ? localized[iso]??capital : '')};
+   added.push(entry);
+-  if(capital)cityByIso.set(iso,entry);
++  const reviewed=reviewedSeats[iso];
++  if(reviewed)cityByIso.set(iso,{...entry,capital:reviewed.answer});
++  else if(capital)cityByIso.set(iso,entry);
+   areas.set(iso,[region,subregion]);
+ }
+ 
+diff --git a/lib/games/quiz-geography.ts b/lib/games/quiz-geography.ts
+index 8844483..2e32c7b 100644
+--- a/lib/games/quiz-geography.ts
++++ b/lib/games/quiz-geography.ts
+@@ -3,6 +3,7 @@ import type { Difficulty } from '../storage';
+ import { countries, practiceCountries } from './geography';
+ import { extraRegion, extraSubregion, geographyCatalogSource, moreCapitalCountries, moreFlagCountries } from './geography-expanded';
+ import { countryInScope } from './quiz-topic-scope';
++import { reviewedSeats } from './capital-practice-notes';
+ import { quiz } from './quiz-model';
+ import { shuffled } from './random';
+ 
+@@ -167,25 +168,26 @@ function capitalQuestion(country: Country, rng: () => number, difficulty: Diffic
+   const southAfrica = country.iso === 'zaf';
+   const indonesia = country.iso === 'idn';
+   const correct = capitalChoice(country);
+-  const prompt = (expanded ? specific[country.iso] : undefined) ?? (southAfrica
++  const reviewed = expanded ? reviewedSeats[country.iso] : undefined;
++  const prompt = reviewed?.prompt ?? (expanded ? specific[country.iso] : undefined) ?? (southAfrica
+     ? b('Which city is South Africa’s executive capital?','¿Cuál es la capital ejecutiva de Sudáfrica?')
+     : indonesia
+       ? b('Which city was Indonesia’s capital in 2023?','¿En qué ciudad estaba la capital de Indonesia en 2023?')
+       : b('What is the capital of ' + country.name.en + '?','¿Cuál es la capital de ' + country.name.es + '?'));
+-  const explanation = southAfrica
++  const explanation = reviewed?.explanation ?? (southAfrica
+     ? b('Pretoria is the executive capital. Parliament sits in Cape Town, and Bloemfontein is the judicial capital.',
+         'Pretoria es la capital ejecutiva. El Parlamento está en Ciudad del Cabo y Bloemfontein es la capital judicial.')
+     : indonesia
+       ? b('Jakarta was still the capital in 2023. The move to Nusantara was being prepared.',
+           'Yakarta seguía siendo la capital en 2023. El traslado a Nusantara se estaba preparando.')
+       : expanded && specific[country.iso] ? correct
+-      : b(correct.en + ' is the capital of ' + country.name.en + '.',correct.es + ' es la capital de ' + country.name.es + '.');
+-  const source = southAfrica ? 'https://www.gov.za/about-sa/south-africa-glance-1' :
+-    expanded && extraRegion(country.iso) ? geographyCatalogSource : 'https://unstats.un.org/unsd/demographic-social/products/dyb/dyb_2025/';
+-  const others=eligible.filter(entry=>entry!==country);
+-  const near=capitalAlternatives[country.iso] ?? others.filter(entry=>sameArea(country,entry)).map(capitalChoice);
++      : b(correct.en + ' is the capital of ' + country.name.en + '.',correct.es + ' es la capital de ' + country.name.es + '.'));
++  const source = reviewed?.source ?? (southAfrica ? 'https://www.gov.za/about-sa/south-africa-glance-1' :
++    expanded && extraRegion(country.iso) ? geographyCatalogSource : 'https://unstats.un.org/unsd/demographic-social/products/dyb/dyb_2025/');
++  const others=eligible.filter(entry=>entry!==country&&(!expanded||!reviewedSeats[entry.iso]?.districtsOnly));
++  const near=reviewed?.alternatives ?? capitalAlternatives[country.iso] ?? others.filter(entry=>sameArea(country,entry)).map(capitalChoice);
+   const far=others.filter(entry=>!sameArea(country,entry)).map(capitalChoice);
+-  const distractors=expanded ? practiceAlternatives(correct,near,far,rng,difficulty)
++  const distractors=reviewed?.districtsOnly ? shuffled(near,rng) : expanded ? practiceAlternatives(correct,near,far,rng,difficulty)
+     : alternatives(capitalAlternatives[country.iso]??[],others.map(capitalChoice),rng,difficulty);
+   return quiz(country.iso,prompt,[correct,...distractors],explanation,source);
+ }
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index d6b137b..3b77953 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -55,3 +55,14 @@ Reapplied the reviewed menu accessibility patch from `f0ae9d17c5d5c80b69b8ed129d
+ - When the remaining differences are settled or accepted and account smoke passes against a separate disposable target, ask Joan explicitly before replacing the current Worker with a reconstruction. If unavailable, keep live and continue only material, scoped steps; do not loop cosmetic changes.
+ 
+ Local release review on December 5, 00:30 CET: 117 unit tests, 62 Playwright browser checks passed, 10 connected checks intentionally skipped; all 36 guest games start and accept input. Tested keyboard menu EN and ES, offline Snake, representative simulated verified accounts with actual replay validators and all ten daily cards. Next production build and lint passed. Live public homepage returns 200. Cloudflare v11 remains active (deployment 26d5a229). GET confirmed version #11 exists, and the previous #10 version 10cfa609 exists, independently of its deployment ID. No migration, account write, or deployment was attempted.
++
++## Reviewed capital and administrative-seat questions
++
++The practice pool now contains 193 capital and seat questions. Four previously held cases have clear bilingual wording separate from the import. The flag bank remains at 195 and the two politically contested capital prompts remain withheld. This is editorial coverage, not exact parity with the reported public 195.
++
++- Equatorial Guinea asks about the designation in January 2026, not whether all departments have already moved. The [January decree](https://www.guineaecuatorialpress.com/noticias/decreto_ley_por_el_que_se_declara_la_ciudad_de_la_paz_djibloho_capital_de_la_republica_de_guinea_ecuatorial) was [revalidated in April](https://www.guineaecuatorialpress.com/noticias/publicacion_de_leyes_sancionadas_por_el_presidente_de_la_republica_el_10_de_abril).
++- Sri Lanka asks for the [seat of Parliament](https://www.parliament.lk/en/learn/handbook-of-parliament/evolution-of-the-parliamentary-system), not a single unqualified capital.
++- Nauru says there is [no official capital](https://www.dfat.gov.au/geo/heads-of-government/naoero) and asks for the [district where government offices are concentrated](https://www.dfat.gov.au/sites/default/files/nauru%20sust%20dev%20strat%20-%20pts1to5.pdf#page=7). The answers are all Nauruan districts, and Yaren is not offered as a city distractor elsewhere.
++- Eswatini asks for its [administrative capital](https://www.gov.sz/images/Bank-of-Eswatini-Information-Statement-Executed.pdf#page=11) and distinguishes the [Parliament seat in Lobamba](https://parliament.gov.sz/contactus/).
++
++No new source text was copied into the practice dataset. Propagation into fixed daily and ranked play is prohibited; the 600 seeded regression hashes cover that separation and 300 ranked server replays use unchanged answers. The public deployment, private Arcade, rankings, and real accounts were not modified.
+diff --git a/tests/e2e/quiz-filters.spec.ts b/tests/e2e/quiz-filters.spec.ts
+index a920c56..5ecd213 100644
+--- a/tests/e2e/quiz-filters.spec.ts
++++ b/tests/e2e/quiz-filters.spec.ts
+@@ -1,4 +1,6 @@
+ import { devices, expect, test } from '@playwright/test';
++import { questions } from '../../lib/games/questions';
++import { random } from '../../lib/games/random';
+ 
+ test('football practice offers five leagues, aggregate options and league-specific players',async({page})=>{
+   await page.goto('/en/games/player-radar');
+@@ -72,3 +74,35 @@ test('Spanish capital practice can finish a fresh scoped round on a narrow phone
+     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+   }finally{await ctx.close();}
+ });
++
++test('official geography exceptions render readable prompts, choices and sources at 320px',async({browser,baseURL})=>{
++  for(const [locale,scope,id,path,label,launch] of [
++    ['en','oceania','nru','/en/games/capital-challenge','Question filter','Start game'],
++    ['es','africa','gnq','/es/juegos/capitales-del-mundo','Filtro de preguntas','Empezar partida'],
++  ] as const){
++    let seed=1;
++    while(seed<500&&questions('capital-challenge',random(seed),5,undefined,'standard',[],scope)[0]?.id!==id)seed++;
++    expect(seed).toBeLessThan(500);
++    const q=questions('capital-challenge',random(seed),5,undefined,'standard',[],scope)[0];
++    const ctx=await browser.newContext({...devices['iPhone 13'],viewport:{width:320,height:680},baseURL});
++    try{
++      await ctx.addInitScript(seed=>{
++        const original=Crypto.prototype.getRandomValues;
++        Object.defineProperty(Crypto.prototype,'getRandomValues',{configurable:true,
++          value:function(this:Crypto,value:Uint32Array){
++            if(value instanceof Uint32Array&&value.length===1){value[0]=seed;return value;}
++            return original.call(this,value);
++          }});
++      },seed);
++      const page=await ctx.newPage();
++      await page.goto(path);
++      await page.getByRole('combobox',{name:label,exact:true}).selectOption(scope);
++      await page.getByRole('button',{name:launch,exact:true}).tap();
++      await expect(page.locator('.exercise h2')).toHaveText(q.prompt[locale]);
++      await page.locator('.options-grid').getByRole('button',{name:q.choices[q.correct][locale],exact:true}).tap();
++      await expect(page.locator('.feedback')).toContainText(q.explanation[locale]);
++      await expect(page.locator('.feedback a')).toHaveAttribute('href',q.source);
++      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++    }finally{await ctx.close();}
++  }
++});
+diff --git a/tests/unit/games.test.ts b/tests/unit/games.test.ts
+index 76e09a7..ed630d9 100644
+--- a/tests/unit/games.test.ts
++++ b/tests/unit/games.test.ts
+@@ -281,7 +281,7 @@ test('World Cup does not repeat the same question in a daily round',()=>{
+ });
+ 
+ test('expanded practice contains playable geography assets and keeps v1 daily geography/football rosters',()=>{
+-  const sizes=[['flag-master',195],['country-shape',48],['capital-challenge',189]] as const;
++  const sizes=[['flag-master',195],['country-shape',48],['capital-challenge',193]] as const;
+   const day=dayNumber('2026-12-02');
+   for(const [id,size] of sizes){
+     const deck=questions(id,random(111),300,undefined,'hard');
+diff --git a/tests/unit/geography-recovery.test.ts b/tests/unit/geography-recovery.test.ts
+index e0891ac..7c1953b 100644
+--- a/tests/unit/geography-recovery.test.ts
++++ b/tests/unit/geography-recovery.test.ts
+@@ -25,10 +25,10 @@ test('100 seeds per geography game preserve ranked and UTC-daily questions byte
+       :'14beb7f1346c20261d51a66247e9bc2d6d16d337e66ac9b09686c8b87ce3917c');
+   }
+ });
+-test('195 flags and 189 capitals yield distinct scoped decks and honor recent practice history',()=>{
++test('195 flags and 193 capital and seat questions yield distinct scoped decks and honor recent practice history',()=>{
+   assert.equal(moreFlagCountries.length,147);
+-  assert.equal(moreCapitalCountries.length,141);
+-  for(const [game,size] of [['flag-master',195],['capital-challenge',189]] as const){
++  assert.equal(moreCapitalCountries.length,145);
++  for(const [game,size] of [['flag-master',195],['capital-challenge',193]] as const){
+     const deck=questions(game,random(401),200);
+     assert.equal(new Set(deck.map(q=>q.id)).size,size);
+     for(const q of deck){
+@@ -56,3 +56,27 @@ test('near-indistinguishable flags do not occur together in answers',()=>{
+     }
+   }
+ });
++
++test('four previously withheld practice entries name a precise role, date or district and cite an official source',()=>{
++  const answers={gnq:'Ciudad de la Paz',lka:'Sri Jayewardenepura Kotte',nru:'Yaren',swz:'Mbabane'};
++  const scopes={gnq:'africa',lka:'asia',nru:'oceania',swz:'africa'};
++  const wording={gnq:['January 2026','enero de 2026'],lka:['Parliament','Parlamento'],
++    nru:['no official capital','no tiene capital oficial'],swz:['administrative capital','capital administrativa']};
++  const hosts={gnq:'www.guineaecuatorialpress.com',lka:'www.parliament.lk',nru:'www.dfat.gov.au',swz:'www.gov.sz'};
++  for(const difficulty of ['easy','standard','hard'] as const){
++    const deck=questions('capital-challenge',random(2026),200,undefined,difficulty);
++    assert.ok(!deck.some(q=>['isr','pse'].includes(q.id)));
++    for(const [id,answer] of Object.entries(answers)){
++      const key=id as keyof typeof answers;
++      const q=deck.find(item=>item.id===id)!;
++      assert.equal(q.choices[q.correct].en,answer);
++      assert.equal(q.choices[q.correct].es,answer);
++      assert.ok(q.prompt.en.includes(wording[key][0])&&q.prompt.es.includes(wording[key][1]));
++      assert.equal(new URL(q.source).hostname,hosts[key]);
++      assert.ok(questions('capital-challenge',random(77),200,undefined,difficulty,[],scopes[key]).some(item=>item.id===id));
++      for(const locale of ['en','es'] as const)assert.equal(new Set(q.choices.map(c=>c[locale])).size,4);
++      if(id==='nru')assert.deepEqual(q.choices.map(c=>c.en).sort(),['Aiwo','Anabar','Meneng','Yaren']);
++      else assert.ok(!q.choices.some(c=>c.en==='Yaren'));
++    }
++  }
++});
+-- 
+2.56.1
+
