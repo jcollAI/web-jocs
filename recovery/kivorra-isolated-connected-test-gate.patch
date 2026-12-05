@@ -1,0 +1,247 @@
+commit e497f33124930f20adde779352372caecaa9fab4
+Author: Codex <codex@openai.com>
+Date:   Sat Dec 5 04:02:27 2026 +0100
+
+    Require an isolated target before enabling connected fixture tests
+
+diff --git a/TESTING.md b/TESTING.md
+index f5907cbc56c23f62468d9814092a254078db648c..7570092e080e6b5ea94530ec7e8a993c508e355e 100644
+--- a/TESTING.md
++++ b/TESTING.md
+@@ -36,7 +36,25 @@ npm run test:e2e
+ npm audit --omit=dev
+ ```
+ 
+-Amb la base de proves configurada, defineix `KIVORRA_CONNECTED_E2E=true` i `KIVORRA_NEON_TEST_FIXTURES=I-OWN-A-DISPOSABLE-NEON-BRANCH`. **No utilitzis producció**: el test crea i elimina comptes sintètics sense alterar-ne la verificació. Consulta [DEPLOYMENT.md](DEPLOYMENT.md).
++La suite connectada està desactivada per defecte. Només s'ha d'executar sobre
++una branca Neon buida i d'un sol ús, autoritzada explícitament i amb Auth
++propi. Verifica al tauler de Neon el projecte, la branca, els endpoints i
++que la branca no conté usuaris ni dades reals. No heretis dades d’una branca
++de producció. No utilitzis ni la producció ni una previsualització existent.
++
++Amb el servidor d'aïllament aprovat i el build local fet, passa les
++credencials de la branca al procés només via gestor de secrets. A banda de
++les variables habituals calen: `KIVORRA_CONNECTED_E2E=true`,
++`KIVORRA_NEON_TEST_FIXTURES=I-OWN-A-DISPOSABLE-NEON-BRANCH`,
++`KIVORRA_QA_NEON_DB_HOST` i `KIVORRA_QA_NEON_AUTH_URL` verificats per
++separat, i `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4265`. El test obre
++el seu servidor local amb `npm run test:e2e -- --grep @connected` i no
++reutilitza cap servidor existent. Una destinació
++pública, endpoints que no coincideixen o una configuració incompleta
++aturen la suite abans de crear comptes. Aquests controls no substitueixen
++la verificació humana al tauler de Neon. La suite pot crear i eliminar
++comptes de prova i encara no s’ha executat contra una branca real d’aquesta
++reconstrucció. Vegeu [DEPLOYMENT.md](DEPLOYMENT.md).
+ 
+ ## Pendents de prova
+ 
+diff --git a/playwright.config.ts b/playwright.config.ts
+index 5b81ebcf43bdaf5dbdfc5173f6cbc7b8a5788344..99a2d7f1c79a0522cbf0b10e5e174c41900a6872 100644
+--- a/playwright.config.ts
++++ b/playwright.config.ts
+@@ -1,6 +1,8 @@
+ import { defineConfig, devices } from '@playwright/test';
+ 
+-const baseURL=process.env.PLAYWRIGHT_BASE_URL??'http://localhost:3000';
++import { connectedTarget } from './tests/support/connected-target';
++const target=connectedTarget();
++const baseURL=target.baseURL;
+ export default defineConfig({
+   testDir:'tests/e2e',
+   timeout:30000,
+@@ -13,7 +15,13 @@ export default defineConfig({
+     ...devices['Desktop Chrome'], baseURL, trace:'retain-on-failure',
+     launchOptions:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:undefined,
+   },
+-  webServer:process.env.PLAYWRIGHT_BASE_URL?undefined:{
++  webServer:target.enabled?{
++    command:'npm run start -- --hostname 127.0.0.1 --port '+target.port,
++    url:baseURL+'/en',
++    reuseExistingServer:false,
++    timeout:90000,
++    env:{AUTH_REDIRECT_ORIGIN:baseURL,SITE_URL:baseURL,ENABLE_INDEXING:'false'},
++  }:process.env.PLAYWRIGHT_BASE_URL?undefined:{
+     command:'npm run start -- --hostname 0.0.0.0 --port 3000',url:baseURL+'/en',reuseExistingServer:!process.env.CI,timeout:90000,
+   },
+ });
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index fb41984ce27bce11ce9a1736deb5c89ed26e577a..fde7f6c5242fe3f0caa3e74e1cea1752ece3d274 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -117,3 +117,17 @@ appear in France, Top five and All on Standard and Hard practice.
+ Only documented senior French top-flight clubs contribute to the new
+ similarity clues. Original Easy targets, daily and ranked are unchanged.
+ This is not exact identity parity with the 99 previously reported live.
++
++## Isolated connected-test gate
++
++Before now, two confirmation strings could turn on the 10 connected cases
++regardless of the Web URL. They now require a loopback app origin with a
++high port, explicit disposable-branch confirmation, and independently
++verified Neon database and Auth targets. Playwright starts its own local app
++under that configuration and will not reuse another app. Rejection logs do
++not contain connection strings or secrets. The suite remains off by default.
++
++This protects the test workflow from accidental misconfiguration. It does
++not attest the branch contents, authorize a new Neon resource, or replace
++any release gates. Verify separately that the target is disposable, empty
++of real users and not production or the existing private preview.
+diff --git a/tests/e2e/connected.spec.ts b/tests/e2e/connected.spec.ts
+index ac079e79b45798639b2f86c2c1e49d7e99da8ce2..5462a62f133abcb5d4c75d2d0ab6db00b1ec1b8d 100644
+--- a/tests/e2e/connected.spec.ts
++++ b/tests/e2e/connected.spec.ts
+@@ -3,9 +3,9 @@ import { readFile } from 'node:fs/promises';
+ import { expect, test, type Page } from '@playwright/test';
+ import { neon } from '@neondatabase/serverless';
+ 
+-const enabled=process.env.KIVORRA_CONNECTED_E2E==='true'&&
+-  process.env.KIVORRA_NEON_TEST_FIXTURES==='I-OWN-A-DISPOSABLE-NEON-BRANCH';
+-const app=process.env.PLAYWRIGHT_BASE_URL??'http://localhost:3000';
++import { connectedTarget } from '../support/connected-target';
++
++const {enabled,baseURL:app}=connectedTarget();
+ test.describe.configure({timeout:120000});
+ const password='Disposable!'+randomBytes(8).toString('hex');
+ const credentials=(prefix:string)=>'kivorra-fixture-'+prefix+'-'+randomBytes(5).toString('hex')+'@example.invalid';
+diff --git a/tests/e2e/neon-game-rankings.spec.ts b/tests/e2e/neon-game-rankings.spec.ts
+index bc3a57e2f8cbcc3092057785a00f4c356f999f34..e2a348c932ef96ab3ca5c5919bb0500cf527aba2 100644
+--- a/tests/e2e/neon-game-rankings.spec.ts
++++ b/tests/e2e/neon-game-rankings.spec.ts
+@@ -2,9 +2,9 @@ import { randomBytes } from 'node:crypto';
+ import { expect,test,type Page } from '@playwright/test';
+ import { neon } from '@neondatabase/serverless';
+ 
+-const enabled = process.env.KIVORRA_CONNECTED_E2E === 'true'
+-  && process.env.KIVORRA_NEON_TEST_FIXTURES === 'I-OWN-A-DISPOSABLE-NEON-BRANCH';
+-const base = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
++import { connectedTarget } from '../support/connected-target';
++
++const {enabled,baseURL:base}=connectedTarget();
+ 
+ test('two Neon accounts rank automatically in distinct games and under anonymous aliases @connected',async({browser})=>{
+   test.skip(!enabled,'Needs an explicitly disposable Neon branch');
+diff --git a/tests/e2e/neon-participation.spec.ts b/tests/e2e/neon-participation.spec.ts
+index a8df6a7a7f7edd0b722e6b561f4f388965c318b3..a4ffbc54006cd204cbc01800a52b5b25c55590a0 100644
+--- a/tests/e2e/neon-participation.spec.ts
++++ b/tests/e2e/neon-participation.spec.ts
+@@ -2,9 +2,9 @@ import { randomBytes } from 'node:crypto';
+ import { expect,test } from '@playwright/test';
+ import { neon } from '@neondatabase/serverless';
+ 
+-const enabled=process.env.KIVORRA_CONNECTED_E2E==='true'
+-  &&process.env.KIVORRA_NEON_TEST_FIXTURES==='I-OWN-A-DISPOSABLE-NEON-BRANCH';
+-const base=process.env.PLAYWRIGHT_BASE_URL??'http://localhost:3000';
++import { connectedTarget } from '../support/connected-target';
++
++const {enabled,baseURL:base}=connectedTarget();
+ 
+ test('a normal arcade finish registers participation without a profile or opt-in @connected',async({page})=>{
+   test.skip(!enabled,'Needs an explicitly disposable Neon branch');
+diff --git a/tests/e2e/ranked-play.spec.ts b/tests/e2e/ranked-play.spec.ts
+index 17edcf1764a61a4cd35b1f0ead1b5e5439decfed..9dd04f4fb664e63e69e6ef786cce7a367cea94e1 100644
+--- a/tests/e2e/ranked-play.spec.ts
++++ b/tests/e2e/ranked-play.spec.ts
+@@ -3,9 +3,9 @@ import { devices, expect, test, type APIRequestContext } from '@playwright/test'
+ import { neon } from '@neondatabase/serverless';
+ import { rankedPlayGameIds, type RankedPlayView } from '../../lib/games/ranked-play';
+ 
+-const enabled=process.env.KIVORRA_CONNECTED_E2E==='true'&&
+-  process.env.KIVORRA_NEON_TEST_FIXTURES==='I-OWN-A-DISPOSABLE-NEON-BRANCH';
+-const base=process.env.PLAYWRIGHT_BASE_URL??'http://localhost:3000';
++import { connectedTarget } from '../support/connected-target';
++
++const {enabled,baseURL:base}=connectedTarget();
+ const headers={Origin:base};
+ const post=(request:APIRequestContext,data:unknown)=>request.post('/api/ranked-play',{headers,data});
+ const address=()=> 'kivorra-fixture-all-ranked-'+randomBytes(8).toString('hex')+'@example.invalid';
+diff --git a/tests/support/connected-target.ts b/tests/support/connected-target.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9a5cd982b865310f06f85ccf5c16fd4ce0955181
+--- /dev/null
++++ b/tests/support/connected-target.ts
+@@ -0,0 +1,36 @@
++const fixturesConsent='I-OWN-A-DISPOSABLE-NEON-BRANCH';
++const localDefault='http://localhost:3000';
++const neonHost=/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+neon\.tech$/;
++
++function url(value:string|undefined){
++  try{return value?new URL(value):null;}catch{return null;}
++}
++function staffError(message:string):never{
++  throw new Error('Connected tests refused: '+message);
++}
++
++export function connectedTarget(env:Readonly<Record<string,string|undefined>>=process.env){
++  const baseURL=env.PLAYWRIGHT_BASE_URL??localDefault;
++  if(env.KIVORRA_CONNECTED_E2E!=='true')return {enabled:false as const,baseURL};
++  if(env.KIVORRA_NEON_TEST_FIXTURES!==fixturesConsent)
++    staffError('explicit disposable-branch confirmation is required.');
++  const app=url(env.PLAYWRIGHT_BASE_URL);
++  if(!app||app.origin!==baseURL||app.protocol!=='http:'||app.hostname!=='127.0.0.1'
++    ||app.username||app.password||Number(app.port)<1024)
++    staffError('set an explicit loopback origin with a high port; never use a deployed site.');
++
++  const db=url(env.DATABASE_URL);
++  if(!db||!['postgresql:','postgres:'].includes(db.protocol)||!neonHost.test(db.hostname)
++    ||db.hostname!==env.KIVORRA_QA_NEON_DB_HOST
++    ||(db.port&&db.port!=='5432')||db.pathname.length<2||db.hash
++    ||[...db.searchParams.keys()].some(key=>!['sslmode','channel_binding','application_name'].includes(key)))
++    staffError('the database must match the independently verified disposable Neon host.');
++  const auth=url(env.NEON_AUTH_BASE_URL),allowAuth=url(env.KIVORRA_QA_NEON_AUTH_URL);
++  if(!auth||!allowAuth||auth.href!==allowAuth.href||auth.protocol!=='https:'
++    ||!neonHost.test(auth.hostname)||auth.hostname===db.hostname
++    ||auth.username||auth.password||auth.port||auth.search||auth.hash||auth.pathname==='/')
++    staffError('the Auth URL must match the independently verified disposable Neon Auth endpoint.');
++  if(!env.NEON_AUTH_COOKIE_SECRET?.trim()||!env.COMPETITION_SECRET?.trim())
++    staffError('use explicitly configured disposable cookie and competition secrets.');
++  return {enabled:true as const,baseURL,port:Number(app.port)};
++}
+diff --git a/tests/unit/connected-target.test.ts b/tests/unit/connected-target.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2ac05afee213e1b5f18228c8f3497089982261e
+--- /dev/null
++++ b/tests/unit/connected-target.test.ts
+@@ -0,0 +1,43 @@
++import {test} from 'node:test';
++import assert from 'node:assert/strict';
++import {connectedTarget} from '../support/connected-target';
++
++const dbHost='ep-isolated-qa.example.aws.neon.tech';
++const authUrl='https://ep-isolated-qa.neonauth.example.aws.neon.tech/auth/qa';
++const authorized={
++  KIVORRA_CONNECTED_E2E:'true',
++  KIVORRA_NEON_TEST_FIXTURES:'I-OWN-A-DISPOSABLE-NEON-BRANCH',
++  KIVORRA_QA_NEON_DB_HOST:dbHost, KIVORRA_QA_NEON_AUTH_URL:authUrl,
++  PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4265',
++  DATABASE_URL:'postgresql://qa:do-not-print-fixture-secret@'+dbHost+'/disposable?sslmode=require',
++  NEON_AUTH_BASE_URL:authUrl, NEON_AUTH_COOKIE_SECRET:'local-fixture-cookie-secret',
++  COMPETITION_SECRET:'local-fixture-competition-secret',
++};
++
++test('connected tests stay off unless intentionally opted in',()=>{
++  assert.equal(connectedTarget({}).enabled,false);
++  assert.equal(connectedTarget({KIVORRA_NEON_TEST_FIXTURES:authorized.KIVORRA_NEON_TEST_FIXTURES}).enabled,false);
++  assert.throws(()=>connectedTarget({KIVORRA_CONNECTED_E2E:'true'}),/confirmation/);
++});
++test('connected tests may only spawn a local application on an explicit high port',()=>{
++  assert.deepEqual(connectedTarget(authorized),{enabled:true,baseURL:authorized.PLAYWRIGHT_BASE_URL,port:4265});
++  for(const endpoint of [undefined,'https://public.example.com','http://localhost:4265','http://127.0.0.1:4265/path',
++    'http://127.0.0.1:4265?x=1','http://127.0.0.1:4265#x','http://127.0.0.1:443','http://127.0.0.1:4265/']){
++    assert.throws(()=>connectedTarget({...authorized,PLAYWRIGHT_BASE_URL:endpoint}),/loopback/);
++  }
++});
++test('database and Auth must match separately verified isolated endpoints; failures do not print secrets',()=>{
++  for(const override of [{DATABASE_URL:authorized.DATABASE_URL.replace(dbHost,'ep-other.example.aws.neon.tech')},
++    {DATABASE_URL:authorized.DATABASE_URL+'&host=elsewhere.example'},
++    {KIVORRA_QA_NEON_DB_HOST:''},
++    {NEON_AUTH_BASE_URL:authUrl+'/other'},
++    {NEON_AUTH_BASE_URL:authUrl.replace('https://','https://qa@'),KIVORRA_QA_NEON_AUTH_URL:authUrl.replace('https://','https://qa@')},
++    {KIVORRA_QA_NEON_AUTH_URL:''},{NEON_AUTH_COOKIE_SECRET:''}]){
++    assert.throws(()=>connectedTarget({...authorized,...override}),(error:unknown)=>{
++      assert.ok(error instanceof Error);
++      assert.match(error.message,/Connected tests refused:/);
++      assert.doesNotMatch(error.message,/do-not-print-fixture-secret|local-fixture-cookie-secret|ep-isolated-qa/);
++      return true;
++    });
++  }
++});
