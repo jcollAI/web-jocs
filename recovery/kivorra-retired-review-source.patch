@@ -1,0 +1,317 @@
+From 49db51fddbb01e6233ec102067dd4f2398b477d4 Mon Sep 17 00:00:00 2001
+From: TEK <tek@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 01:30:44 +0100
+Subject: [PATCH] Add nine sourced retired Premier League players to Radar
+ practice
+
+---
+ DATA-SOURCES.md                    | 12 ++++++++
+ components/games/football-play.tsx |  4 +--
+ lib/games/radar-entry.ts           | 45 ++++++++++++++++++++----------
+ lib/games/radar-retired-review.ts  | 28 +++++++++++++++++++
+ recovery/STATUS.md                 | 12 ++++++++
+ tests/e2e/radar-recovery.spec.ts   | 29 +++++++++++++++++++
+ tests/unit/radar-recovery.test.ts  | 37 +++++++++++++++++++++++-
+ 7 files changed, 149 insertions(+), 18 deletions(-)
+ create mode 100644 lib/games/radar-retired-review.ts
+
+diff --git a/DATA-SOURCES.md b/DATA-SOURCES.md
+index 7e4c1bf..2131b3d 100644
+--- a/DATA-SOURCES.md
++++ b/DATA-SOURCES.md
+@@ -35,3 +35,15 @@ Els escuts de Club Routes són identificadors gràfics originals amb sigles. Les
+ The original mystery players and their deterministic seeds are unchanged. The accepted guess list now also uses a compact projection of the separately reviewed Arcade Preview roster at commit `a09de1db5c22069d6cc71845c999184397c11402`: OpenFootballBase [data-1.38.1](https://github.com/florentfougeres/OpenFootballBase-Data/releases/tag/data-1.38.1), released 2026-12-03, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The derived roster data retain that license. The pinned preview source and each original revision are in its `football-rosters-v1.json`; this projection retains names, aliases, squad/career clubs and positions. It is not a live transfer feed. Retired additions use the 45 independently sourced additions in that revision's `football-legends-v1.ts` (plus the existing Radar roster), with per-player attribution in that source. The date/league refer to this snapshot, not national-team selection. When national selection or position is unknown, Radar says so and awards no bonus for it.
+ 
+ Reproduce with Node: `node --import tsx scripts/import-radar-roster.mjs /path/to/arcade-preview-checkout`. Daily players are unchanged. Existing version-one score traces continue to use their original accepted guesses; expanded accepted names use their own action type.
++
++### Reviewed retired Premier League players for Radar practice
++
++The [independent retired supplement](lib/games/radar-retired-review.ts) contains
++nine manually verified names, positions and selected senior Premier League
++clubs, each with a direct league source (for example
++[Andrew Cole](https://www.premierleague.com/en/news/3972306)).
++These are recorded Premier League clubs, not exhaustive career timelines or
++assumed national selections. This source is kept separate from the pinned
++OpenFootballBase roster. The additions are visible only in Radar practice
++with England, Top five, or All; daily and ranked target and guess rosters
++are not expanded.
+diff --git a/components/games/football-play.tsx b/components/games/football-play.tsx
+index be0a4b6..1347653 100644
+--- a/components/games/football-play.tsx
++++ b/components/games/football-play.tsx
+@@ -305,7 +305,7 @@ export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish,rec
+   const [showSuggestions,setShowSuggestions]=useState(false);
+   const inputRef=useRef<HTMLInputElement>(null);
+   const completed=useRef(false);
+-  const suggestions=useMemo(()=>suggestRadarEntries(value,league,daily),[value,league,daily]);
++  const suggestions=useMemo(()=>suggestRadarEntries(value,league,daily,8,localPractice),[value,league,daily,localPractice]);
+   const limit=difficulty==='easy'?12:difficulty==='hard'?6:9;
+   const solved=history.some((entry)=>entry.distance.exact);
+   const done=solved||history.length===limit||gaveUp;
+@@ -320,7 +320,7 @@ export function PlayerRadar({locale,seed,day,difficulty,scope='all',onFinish,rec
+ 
+   function submit() {
+     if(done||!value.trim())return;
+-    const player=resolveRadarEntry(value,league,daily);
++    const player=resolveRadarEntry(value,league,daily,localPractice);
+     if(!player){setMessage(t('No unique match. Try the full name, use a suggestion, or check the selected league. No guess used.','No hay una coincidencia única. Prueba el nombre completo, usa una sugerencia o revisa la liga elegida. No se gasta un intento.'));return;}
+     if(history.some(({name})=>name===player.name)){setMessage(t('You have already tried that player.','Ya has probado con ese jugador.'));return;}
+     trace?.('roster-guess',player.name);
+diff --git a/lib/games/radar-entry.ts b/lib/games/radar-entry.ts
+index 6401974..adf4aaf 100644
+--- a/lib/games/radar-entry.ts
++++ b/lib/games/radar-entry.ts
+@@ -1,6 +1,7 @@
+ import { clubs,type ClubId } from './football';
+ import { radarPlayers, type RadarGuessPlayer } from './football-play';
+ import { radarPlayersForScope, type FootballLeague, type FootballScope } from './quiz-football-scope';
++import { reviewedEnglandRetired } from './radar-retired-review';
+ import raw from './content/radar-roster-v1.json';
+ 
+ type Row=[string,string[],string|null,string[]];
+@@ -15,20 +16,26 @@ for(const [name,id] of Object.entries({'bayern munchen':'bay','bayern munich':'b
+   knownClub.set(name,id as ClubId);
+ const roles={GK:'keeper',DF:'back',MF:'mid',FW:'front'} as const;
+ const converted=new Map<string,RadarGuessPlayer[]>();
++function convertRow([name,aliases,pos,path]:Readonly<Row>):RadarGuessPlayer{
++  const tracked=path.flatMap(club=>{
++    const id=knownClub.get(radarNameKey(club.replace(/\s*\(loan\)$/i,'')));
++    return id?[id]:[];
++  });
++  return {name,aliases,clubs:[...new Set(tracked)],role:pos?roles[pos as keyof typeof roles]:undefined};
++}
+ function convert(league:FootballLeague|'legends'){
+-  if(!converted.has(league))converted.set(league,source[league].map(([name,aliases,pos,path])=>{
+-    const tracked=path.flatMap(club=>{
+-      const id=knownClub.get(radarNameKey(club.replace(/\s*\(loan\)$/i,'')));
+-      return id?[id]:[];
+-    });
+-    return {name,aliases,clubs:[...new Set(tracked)],role:pos?roles[pos as keyof typeof roles]:undefined};
+-  }));
++  if(!converted.has(league))converted.set(league,source[league].map(convertRow));
+   return converted.get(league)!;
+ }
++const officialRetiredRows:readonly Row[]=reviewedEnglandRetired.map(({name,aliases,role,clubs})=>[name,[...aliases],role,[...clubs]]);
++const reviewedEntries=officialRetiredRows.map(convertRow);
++const reviewedNames=new Set(reviewedEntries.map(entry=>radarNameKey(entry.name)));
++const inReviewedScope=(scope:FootballScope)=>scope==='all'||scope==='top-five'||scope==='england';
+ 
+ const indexes=new Map<string,{players:RadarGuessPlayer[];names:Map<string,RadarGuessPlayer>;aliases:Map<string,RadarGuessPlayer[]>}>();
+-function index(scope:FootballScope,daily:boolean){
+-  const key=daily?'daily':scope;
++function index(scope:FootballScope,daily:boolean,reviewedPractice=false){
++  const includeReviewed=!daily&&reviewedPractice&&inReviewedScope(scope);
++  const key=daily?'daily':scope+(includeReviewed?'.reviewed-practice':'');
+   if(!indexes.has(key)){
+     const curated=daily?radarPlayers:radarPlayersForScope(scope);
+     const added=daily?[]:scope==='all'||scope==='top-five'
+@@ -41,6 +48,10 @@ function index(scope:FootballScope,daily:boolean){
+       if(!old)names.set(identity,entry);
+       else names.set(identity,{...old,aliases:[...new Set([...old.aliases,...entry.aliases])]});
+     }
++    if(includeReviewed)for(const entry of reviewedEntries){
++      const identity=radarNameKey(entry.name);
++      if(!names.has(identity))names.set(identity,entry);
++    }
+     const players=[...names.values()];
+     for(const player of players)for(const alias of new Set(player.aliases.map(radarNameKey).filter(Boolean))){
+       const matches=aliases.get(alias)??[];
+@@ -51,8 +62,8 @@ function index(scope:FootballScope,daily:boolean){
+   return indexes.get(key)!;
+ }
+ 
+-export function resolveRadarEntry(rawName:string,scope:FootballScope='all',daily=false){
+-  const query=radarNameKey(rawName), {names,aliases}=index(scope,daily);
++export function resolveRadarEntry(rawName:string,scope:FootballScope='all',daily=false,reviewedPractice=false){
++  const query=radarNameKey(rawName), {names,aliases}=index(scope,daily,reviewedPractice);
+   if(!query)return undefined;
+   const exact=names.get(query);
+   if(exact)return exact;
+@@ -60,10 +71,10 @@ export function resolveRadarEntry(rawName:string,scope:FootballScope='all',daily
+   return matches?.length===1?matches[0]:undefined;
+ }
+ 
+-export function suggestRadarEntries(rawName:string,scope:FootballScope='all',daily=false,limit=8){
++export function suggestRadarEntries(rawName:string,scope:FootballScope='all',daily=false,limit=8,reviewedPractice=false){
+   const query=radarNameKey(rawName);
+   if(query.length<2)return [];
+-  const {players}=index(scope,daily);
++  const {players}=index(scope,daily,reviewedPractice);
+   const hits=players.flatMap(player=>{
+     const name=radarNameKey(player.name), alternatives=player.aliases.map(radarNameKey);
+     const grade=name===query?0:alternatives.includes(query)?1:name.startsWith(query)?2:
+@@ -100,17 +111,21 @@ function practiceIndex(scope:FootballScope){
+     if(earlier&&earlier.join('\x00')!==career.join('\x00'))conflicts.add(identity);
+     else careers.set(identity,career);
+   }
++  if(inReviewedScope(scope))for(const [name,,,path] of officialRetiredRows){
++    const identity=radarNameKey(name);
++    if(!careers.has(identity))careers.set(identity,[...new Set(path.map(careerKey))]);
++  }
+   for(const identity of conflicts)careers.delete(identity);
+   const makeTarget=(player:RadarGuessPlayer):PracticeTarget|undefined=>
+     player.role ? {...practiceProfile(player,careers),roleName:labelForRole[player.role]} : undefined;
+   const core=radarPlayersForScope(scope).map(makeTarget).filter((entry):entry is PracticeTarget=>Boolean(entry));
+   const names=new Set(core.map(player=>radarNameKey(player.name)));
+-  const extra=index(scope,false).players.flatMap(player=>{
++  const extra=index(scope,false,true).players.flatMap(player=>{
+     const identity=radarNameKey(player.name);
+     const target=makeTarget(player);
+     return target&&!names.has(identity)&&!conflicts.has(identity)&&target.career.length>=2?[target]:[];
+   });
+-  const featured=extra.filter(player=>player.clubs.length>0 || player.career.length>=4);
++  const featured=extra.filter(player=>player.clubs.length>0 || player.career.length>=4 || reviewedNames.has(radarNameKey(player.name)));
+   const result={careers,core,normal:[...core,...featured],hard:extra};
+   practiceIndexes.set(scope,result);
+   return result;
+diff --git a/lib/games/radar-retired-review.ts b/lib/games/radar-retired-review.ts
+new file mode 100644
+index 0000000..33455d4
+--- /dev/null
++++ b/lib/games/radar-retired-review.ts
+@@ -0,0 +1,28 @@
++// Reviewed from the official Premier League's own historical profiles.
++// These are verified senior Premier League clubs, not exhaustive biographies.
++export const reviewedEnglandRetired = [
++  {name:'Sol Campbell',aliases:['sol campbell'],role:'DF',
++    clubs:['Tottenham Hotspur','Arsenal','Portsmouth','Newcastle United'],
++    source:'https://www.premierleague.com/en/news/4777712/sol-campbell-joins-the-premier-league-hall-of-fame/'},
++  {name:'Ashley Cole',aliases:[],role:'DF',clubs:['Arsenal','Chelsea'],
++    source:'https://www.premierleague.com/en/news/3936970'},
++  {name:'Andrew Cole',aliases:['Andy Cole'],role:'FW',
++    clubs:['Newcastle United','Manchester United','Blackburn Rovers','Fulham','Manchester City','Portsmouth','Sunderland'],
++    source:'https://www.premierleague.com/en/news/3972306'},
++  {name:'Les Ferdinand',aliases:[],role:'FW',clubs:['Queens Park Rangers','Newcastle United','Tottenham Hotspur'],
++    source:'https://www.premierleague.com/en/events/hall-of-fame/nominees/les-ferdinand'},
++  {name:'Robbie Fowler',aliases:[],role:'FW',
++    clubs:['Liverpool','Leeds United','Manchester City','Blackburn Rovers'],
++    source:'https://www.premierleague.com/en/news/1669333'},
++  {name:'Michael Carrick',aliases:[],role:'MF',clubs:['West Ham United','Tottenham Hotspur','Manchester United'],
++    source:'https://www.premierleague.com/en/news/3124116/hall-of-fame-2025-nominee-michael-carrick'},
++  {name:'Peter Crouch',aliases:[],role:'FW',
++    clubs:['Aston Villa','Southampton','Liverpool','Portsmouth','Tottenham Hotspur','Stoke City','Burnley'],
++    source:'https://www.premierleague.com/en/news/1277864'},
++  {name:'James Milner',aliases:[],role:'MF',
++    clubs:['Leeds United','Newcastle United','Aston Villa','Manchester City','Liverpool','Brighton & Hove Albion'],
++    source:'https://www.premierleague.com/en/news/4672466/milner-retires-after-setting-record-for-premier-league-appearances/'},
++  {name:'Gareth Barry',aliases:[],role:'MF',
++    clubs:['Aston Villa','Manchester City','Everton','West Bromwich Albion'],
++    source:'https://www.premierleague.com/en/news/1784897'},
++] as const;
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index 3b77953..5fbf19b 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -66,3 +66,15 @@ The practice pool now contains 193 capital and seat questions. Four previously h
+ - Eswatini asks for its [administrative capital](https://www.gov.sz/images/Bank-of-Eswatini-Information-Statement-Executed.pdf#page=11) and distinguishes the [Parliament seat in Lobamba](https://parliament.gov.sz/contactus/).
+ 
+ No new source text was copied into the practice dataset. Propagation into fixed daily and ranked play is prohibited; the 600 seeded regression hashes cover that separation and 300 ranked server replays use unchanged answers. The public deployment, private Arcade, rankings, and real accounts were not modified.
++
++## Reviewed retired Premier League players in Radar practice
++
++The 45 originally archived retired rows are unchanged. Nine individually
++source-checked retired Premier League players add practice variety with
++England, Top five, and All. Only known senior Premier League clubs are
++used for the new clues; these are not claimed as complete biographies.
++New names can be written or selected from suggestions and are eligible
++mystery targets in Standard and Hard practice. No territory, other
++leagues, ranked guesses, or daily roster change. This gives 54 reviewed
++retired supplement rows in the reconstruction, still short of the
++reported 99 public rows and not a claim of exact identity parity.
+diff --git a/tests/e2e/radar-recovery.spec.ts b/tests/e2e/radar-recovery.spec.ts
+index f3dffd3..7f46767 100644
+--- a/tests/e2e/radar-recovery.spec.ts
++++ b/tests/e2e/radar-recovery.spec.ts
+@@ -1,4 +1,5 @@
+ import {devices,expect,test} from '@playwright/test';
++import {radarPracticeTargetPool} from '../../lib/games/radar-entry';
+ import {radarPlayersForScope} from '../../lib/games/quiz-football-scope';
+ import {random} from '../../lib/games/random';
+ import {verifyNormalFootball} from '../../lib/server/normal-football';
+@@ -70,3 +71,31 @@ test('Radar verified mode still sends a replay for the established seeded target
+   expect(checked).toBe(true);
+   expect(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('kivorra.quiz-history.v1.player-radar.')))).toBe(false);
+ });
++
++test('Premier League practice accepts a reviewed retired player and his alias at 320px',async({browser,baseURL})=>{
++  const pool=radarPracticeTargetPool('england','hard');
++  let seed=1;
++  while(seed<5000&&pool[Math.floor(random(seed)()*pool.length)].name!=='Andrew Cole')seed++;
++  expect(seed).toBeLessThan(5000);
++  const ctx=await browser.newContext({...devices['iPhone 13'],viewport:{width:320,height:680},baseURL});
++  try{
++    await ctx.addInitScript(seed=>{
++      const previous=crypto.getRandomValues.bind(crypto);
++      Object.defineProperty(crypto,'getRandomValues',{value:(array:ArrayBufferView<ArrayBuffer>)=>{
++        if(array instanceof Uint32Array&&array.length===1){array[0]=seed;return array;}
++        return previous(array);
++      }});
++    },seed);
++    const page=await ctx.newPage();
++    await page.goto('/en/games/player-radar');
++    await page.getByRole('combobox',{name:'League',exact:true}).selectOption('england');
++    await page.getByRole('combobox',{name:'Difficulty',exact:true}).selectOption('hard');
++    await page.getByRole('button',{name:'Start game',exact:true}).tap();
++    const input=page.getByRole('textbox',{name:'Footballer',exact:true});
++    await input.fill('Andy Cole');
++    await expect(page.getByRole('button',{name:'Andrew Cole',exact:true})).toBeVisible();
++    await page.getByRole('button',{name:'Compare player',exact:true}).tap();
++    await expect(page.getByText('Correct: Andrew Cole',{exact:true})).toBeVisible();
++    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++  }finally{await ctx.close();}
++});
+diff --git a/tests/unit/radar-recovery.test.ts b/tests/unit/radar-recovery.test.ts
+index 703f327..81095f6 100644
+--- a/tests/unit/radar-recovery.test.ts
++++ b/tests/unit/radar-recovery.test.ts
+@@ -20,7 +20,7 @@ test('Radar practice expands mystery players with distinct backed careers per le
+     for(const target of hard){
+       assert.ok(target.career.length>=2&&target.roleName.en,scope+target.name);
+       assert.ok(!easyNames.has(radarNameKey(target.name)),scope+target.name);
+-      assert.equal(resolveRadarEntry(target.name,scope)?.name,target.name,scope+target.name);
++      assert.equal(resolveRadarEntry(target.name,scope,false,true)?.name,target.name,scope+target.name);
+     }
+   }
+   assert.ok(radarPracticeTargetPool('all','hard').length>1400);
+@@ -63,3 +63,38 @@ test('Daily resolution and normal ranked replays remain the established seed pat
+     assert.equal(resolveRadarEntry(daily.name,'all',true)?.name,daily.name);
+   }
+ });
++
++test('reviewed retired players are available for the appropriate practice scopes only',async()=>{
++  const {reviewedEnglandRetired}=await import('../../lib/games/radar-retired-review');
++  const {suggestRadarEntries}=await import('../../lib/games/radar-entry');
++  assert.equal(new Set(reviewedEnglandRetired.map(({name})=>radarNameKey(name))).size,9);
++  for(const row of reviewedEnglandRetired){
++    assert.equal(new URL(row.source).hostname,'www.premierleague.com');
++    for(const scope of ['all','top-five','england'] as const){
++      const guess=resolveRadarEntry(row.name,scope,false,true)!;
++      assert.equal(guess.name,row.name);
++      const profile=radarPracticePlayer(guess,scope);
++      assert.equal(profile.career.length,row.clubs.length);
++      for(const difficulty of ['standard','hard'] as const){
++        assert.ok(radarPracticeTargetPool(scope,difficulty).some(p=>p.name===row.name));
++      }
++      assert.equal(resolveRadarEntry(row.name,scope),undefined);
++      assert.equal(resolveRadarEntry(row.name,scope,true,true),undefined);
++    }
++    for(const scope of ['spain','italy','germany','france'] as const){
++      assert.equal(resolveRadarEntry(row.name,scope,false,true),undefined);
++    }
++  }
++  assert.equal(resolveRadarEntry('Andy Cole','england',false,true)?.name,'Andrew Cole');
++  assert.equal(resolveRadarEntry('Andy Cole'),undefined);
++  assert.ok(suggestRadarEntries('andy cole','england',false,8,true).includes('Andrew Cole'));
++  assert.ok(!suggestRadarEntries('andy cole','england',false).includes('Andrew Cole'));
++  const player=resolveRadarEntry('Andrew Cole','england',false,true)!;
++  const other=resolveRadarEntry('James Milner','england',false,true)!;
++  const shared=radarPracticeDistance(radarPracticePlayer(player,'england'),radarPracticePlayer(other,'england')).shared;
++  assert.ok(shared.includes('newcastle united')&&shared.includes('manchester city'));
++  const seed=41,target=radarPlayersForScope('all')[Math.floor(random(seed)()*radarPlayersForScope('all').length)];
++  assert.deepEqual(verifyNormalFootball('player-radar',seed,'en',[
++    {kind:'roster-guess',value:'Andrew Cole',at:10},{kind:'roster-guess',value:target.name,at:400},{kind:'finish',at:401}
++  ]),{score:900,correct:1});
++});
+-- 
+2.56.1
+
