@@ -1,0 +1,183 @@
+commit 3e497bb1c4c8dce0d6a1b8319dd2f75188b6af70
+Author: Codex <codex@openai.com>
+Date:   Sat Dec 5 03:02:47 2026 +0100
+
+    Add sourced retired Serie A players to Radar practice
+
+diff --git a/lib/games/radar-entry.ts b/lib/games/radar-entry.ts
+index f19803043f21bd9555421670324f19687ec9e3cb..cb03b5a348ac3025fb8756c60244e1dc9e1523a6 100644
+--- a/lib/games/radar-entry.ts
++++ b/lib/games/radar-entry.ts
+@@ -1,7 +1,7 @@
+ import { clubs,type ClubId } from './football';
+ import { radarPlayers, type RadarGuessPlayer } from './football-play';
+ import { radarPlayersForScope, type FootballLeague, type FootballScope } from './quiz-football-scope';
+-import { reviewedEnglandRetired, reviewedSpainRetired, reviewedGermanyRetired } from './radar-retired-review';
++import { reviewedEnglandRetired, reviewedSpainRetired, reviewedGermanyRetired, reviewedItalyRetired } from './radar-retired-review';
+ import raw from './content/radar-roster-v1.json';
+ 
+ type Row=[string,string[],string|null,string[]];
+@@ -32,7 +32,7 @@ const reviewedRows=(rows:readonly {
+ }[]):Row[]=>rows.map(({name,aliases,role,clubs})=>[name,[...aliases],role,[...clubs]]);
+ const reviewedByLeague:Partial<Record<FootballLeague,readonly Row[]>>={
+   england:reviewedRows(reviewedEnglandRetired),spain:reviewedRows(reviewedSpainRetired),
+-  germany:reviewedRows(reviewedGermanyRetired),
++  germany:reviewedRows(reviewedGermanyRetired),italy:reviewedRows(reviewedItalyRetired),
+ };
+ const allReviewedRows=Object.values(reviewedByLeague).flat();
+ const reviewedRowsForScope=(scope:FootballScope):readonly Row[]=>
+@@ -98,10 +98,16 @@ const labelForRole={
+   mid:{en:'Midfield',es:'Centrocampo'},front:{en:'Attack',es:'Ataque'},
+ } as const;
+ type PracticeTarget=PracticePlayer&{roleName:(typeof labelForRole)[keyof typeof labelForRole]};
++// The archived Italian roster mixes full club titles and short names.
++// Only practice normalizes these so the existing score validator is untouched.
++const practiceClubNames=new Map([
++  ['ssc napoli','napoli'],['juventus fc','juventus'],['parma fc','parma'],
++  ['sampdoria','uc sampdoria'],['udinese','udinese calcio'],['lazio','ss lazio'],
++]);
+ const careerKey=(club:string)=>{
+   const key=radarNameKey(club.replace(/\s*\(loan\)$/i,''));
+   const canonical=knownClub.get(key);
+-  return canonical ? radarNameKey(clubs[canonical]) : key;
++  return canonical ? radarNameKey(clubs[canonical]) : practiceClubNames.get(key)??key;
+ };
+ const practiceIndexes=new Map<FootballScope,{careers:Map<string,readonly string[]>;core:PracticeTarget[];normal:PracticeTarget[];hard:PracticeTarget[]}>();
+ function practiceIndex(scope:FootballScope){
+diff --git a/lib/games/radar-retired-review.ts b/lib/games/radar-retired-review.ts
+index 001e981da1a03f37615ce6bae818d15ed214521d..54b08472e9d102df3ee1dbf28179ac727a798a60 100644
+--- a/lib/games/radar-retired-review.ts
++++ b/lib/games/radar-retired-review.ts
+@@ -86,3 +86,34 @@ export const reviewedGermanyRetired = [
+     clubs:['Eintracht Frankfurt','Bayer 04 Leverkusen'],
+     source:'https://www.bayer04.de/en-us/news/bayer04/legends-schnix-the-white-brazilian'},
+ ] as const;
++
++// Verified senior Serie A clubs; these records do not cover other leagues.
++export const reviewedItalyRetired = [
++  {name:'Gianluca Vialli',aliases:['Vialli'],role:'FW',
++    clubs:['UC Sampdoria','Juventus'],
++    source:'https://www.juventus.com/en/news/articles/gianluca-vialli-his-juve-victories'},
++  {name:'Gianfranco Zola',aliases:['Zola'],role:'FW',
++    clubs:['Napoli','Parma','Cagliari Calcio'],
++    source:'https://www.legaseriea.it/serie-a/news/gianfranco-zola-compie-60-anni'},
++  {name:'Ciro Ferrara',aliases:[],role:'DF',
++    clubs:['Napoli','Juventus'],
++    source:'https://www.juventus.com/en/news/articles/on-both-sides-napoli-juventus'},
++  {name:'Giuseppe Signori',aliases:['Beppe Signori'],role:'FW',
++    clubs:['Foggia','SS Lazio','UC Sampdoria','Bologna FC 1909'],
++    source:'https://www.legaseriea.it/news/champions-league-stasera-in-campo-juventus-e-atalanta'},
++  {name:'Walter Zenga',aliases:["L’Uomo Ragno"],role:'GK',
++    clubs:['Inter','UC Sampdoria'],
++    source:'https://www.legaseriea.it/serie-a/news/buon-compleanno-walter-zenga-x2161'},
++  {name:'Antonio Cabrini',aliases:['Cabrini'],role:'DF',
++    clubs:['Juventus','Bologna FC 1909'],
++    source:'https://www.juventus.com/en/news/articles/on-both-sides-juve-bologna'},
++  {name:'Pietro Vierchowod',aliases:['Vierchowod'],role:'DF',
++    clubs:['Como 1907','ACF Fiorentina','AS Roma','UC Sampdoria','Juventus','AC Milan','Piacenza'],
++    source:'https://www.legaseriea.it/serie-a/news/buon-compleanno-pietro-vierchowod-x0257'},
++  {name:'Antonio Di Natale',aliases:['Totò Di Natale','Di Natale'],role:'FW',
++    clubs:['Empoli','Udinese Calcio'],
++    source:'https://www.legaseriea.it/serie-a/news/buon-compleanno-toto-di-natale'},
++  {name:'Roberto Mancini',aliases:[],role:'FW',
++    clubs:['Bologna FC 1909','UC Sampdoria','SS Lazio'],
++    source:'https://www.legaseriea.it/serie-a/news/buon-compleanno-roberto-mancini'},
++] as const;
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index b99aa3b873e98f653ca7ccc45c3769676a46b099..8da81443e80b28b865b9a8cef931a8e5d3b752f2 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -97,3 +97,13 @@ bringing the supplement to 70 rows (not the reported 99 live rows). Standard
+ and Hard practice can draw the eight; difficulty Easy, ranked, and daily
+ remain unchanged. The sources list selected senior German top-flight clubs,
+ with spelling variants and verified aliases such as Schnix.
++
++## Reviewed retired Serie A players in Radar practice
++
++Nine former Serie A players, including Walter Zenga, Gianfranco Zola and
++Antonio Di Natale, bring the local supplement to 79 rows. All nine are
++new Standard and Hard practice targets and guesses in Italy, Top five
++and All; Easy targets, daily and ranked are unchanged. Club clues use the
++listed senior Serie A appearances only. Practice treats selected official
++and short names (such as SSC Napoli and Napoli) as the same club.
++This is not a reconstruction of the exact 99 previously reported live.
+diff --git a/tests/e2e/radar-recovery.spec.ts b/tests/e2e/radar-recovery.spec.ts
+index ab0a18a85bb4ec4f5a6af21ec041e04a70917734..8082520a09585f44839ef7a46280fd3dea2cbc4f 100644
+--- a/tests/e2e/radar-recovery.spec.ts
++++ b/tests/e2e/radar-recovery.spec.ts
+@@ -162,3 +162,37 @@ test('Bundesliga practice recognizes the historic nickname Schnix and uses the v
+     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+   }finally{await ctx.close();}
+ });
++
++test('Serie A practice finds a retired keeper by alias and offers a career clue on mobile',async({browser,baseURL})=>{
++  const pool=radarPracticeTargetPool('italy','hard');
++  let seed=1;
++  while(seed<5000&&pool[Math.floor(random(seed)()*pool.length)].name!=='Walter Zenga')seed++;
++  expect(seed).toBeLessThan(5000);
++  const ctx=await browser.newContext({...devices['iPhone 13'],viewport:{width:320,height:680},baseURL});
++  try{
++    await ctx.addInitScript(seed=>{
++      const previous=crypto.getRandomValues.bind(crypto);
++      Object.defineProperty(crypto,'getRandomValues',{value:(array:ArrayBufferView<ArrayBuffer>)=>{
++        if(array instanceof Uint32Array&&array.length===1){array[0]=seed;return array;}
++        return previous(array);
++      }});
++    },seed);
++    const page=await ctx.newPage();
++    await page.goto('/en/games/player-radar');
++    await page.getByRole('combobox',{name:'League',exact:true}).selectOption('italy');
++    await page.getByRole('combobox',{name:'Difficulty',exact:true}).selectOption('hard');
++    await page.getByRole('button',{name:'Start game',exact:true}).tap();
++    await page.getByRole('button',{name:'Position hint',exact:true}).tap();
++    await expect(page.getByText('Hint · position Goalkeeper',{exact:true})).toBeVisible();
++    const input=page.getByRole('textbox',{name:'Footballer',exact:true});
++    await input.fill('Vialli');
++    await page.getByRole('button',{name:'Compare player',exact:true}).tap();
++    await expect(page.locator('.radar-results strong').first()).toHaveText('Gianluca Vialli');
++    await expect(page.locator('.radar-results li').first()).toContainText('Known clubs in common 1');
++    await input.fill("L'Uomo Ragno");
++    await expect(page.getByRole('button',{name:'Walter Zenga',exact:true})).toBeVisible();
++    await page.getByRole('button',{name:'Compare player',exact:true}).tap();
++    await expect(page.locator('.results').getByText(/^Correct: Walter Zenga(?: · Personal best)?$/)).toBeVisible();
++    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++  }finally{await ctx.close();}
++});
+diff --git a/tests/unit/radar-recovery.test.ts b/tests/unit/radar-recovery.test.ts
+index 161572a678742ba8def4b2314af375c3cd26b0b9..3f2dcddd74da0f6e000e3992f60231a3b30deb95 100644
+--- a/tests/unit/radar-recovery.test.ts
++++ b/tests/unit/radar-recovery.test.ts
+@@ -156,3 +156,33 @@ test('reviewed Bundesliga players and aliases remain isolated to the intended pr
+   const other=resolveRadarEntry('Ballack','germany',false,true)!;
+   assert.ok(radarPracticeDistance(radarPracticePlayer(player,'germany'),radarPracticePlayer(other,'germany')).shared.includes('bayer 04 leverkusen'));
+ });
++
++test('reviewed Serie A players join only eligible practice target and guess scopes',async()=>{
++  const {reviewedItalyRetired}=await import('../../lib/games/radar-retired-review');
++  const {suggestRadarEntries}=await import('../../lib/games/radar-entry');
++  assert.equal(new Set(reviewedItalyRetired.map(({name})=>radarNameKey(name))).size,9);
++  for(const row of reviewedItalyRetired){
++    assert.ok(['www.legaseriea.it','www.juventus.com'].includes(new URL(row.source).hostname));
++    for(const scope of ['all','top-five','italy'] as const){
++      const guess=resolveRadarEntry(row.name,scope,false,true)!;
++      assert.equal(guess.name,row.name);
++      assert.equal(radarPracticePlayer(guess,scope).career.length,row.clubs.length,row.name);
++      for(const difficulty of ['standard','hard'] as const)
++        assert.ok(radarPracticeTargetPool(scope,difficulty).some(target=>target.name===row.name),row.name);
++      assert.ok(!radarPracticeTargetPool(scope,'easy').some(target=>target.name===row.name));
++      assert.equal(resolveRadarEntry(row.name,scope),undefined,row.name);
++      assert.equal(resolveRadarEntry(row.name,scope,true,true),undefined,row.name);
++    }
++    for(const scope of ['england','spain','germany','france'] as const)
++      assert.equal(resolveRadarEntry(row.name,scope,false,true),undefined);
++  }
++  assert.equal(resolveRadarEntry('Toto Di Natale','italy',false,true)?.name,'Antonio Di Natale');
++  assert.ok(suggestRadarEntries('toto di','italy',false,8,true).includes('Antonio Di Natale'));
++  const zola=radarPracticePlayer(resolveRadarEntry('Zola','italy',false,true)!,'italy');
++  const ferrara=radarPracticePlayer(resolveRadarEntry('Ciro Ferrara','italy',false,true)!,'italy');
++  assert.ok(radarPracticeDistance(zola,ferrara).shared.includes('napoli'));
++  const zenga=radarPracticePlayer(resolveRadarEntry("L'Uomo Ragno",'italy',false,true)!,'italy');
++  assert.equal(zenga.role,'keeper');
++  const archived=radarPracticePlayer(resolveRadarEntry('Matteo Politano','italy',false,true)!,'italy');
++  assert.ok(radarPracticeDistance(zola,archived).shared.includes('napoli'));
++});
