@@ -1,0 +1,66 @@
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index fde7f6c..9f78c33 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -131,3 +131,19 @@ This protects the test workflow from accidental misconfiguration. It does
+ not attest the branch contents, authorize a new Neon resource, or replace
+ any release gates. Verify separately that the target is disposable, empty
+ of real users and not production or the existing private preview.
++
++## Multiple-choice quiz restart guard (not released)
++
++The trial replacement prompts before restarting or leaving an unfinished
++multiple-choice quiz from its own toolbar. Dismissing the prompt preserves
++the question, options and progress. Completed games and other engines
++keep their existing controls. The prompt does not protect a browser reload.
++
++At 320 CSS px, the new matrix verifies that each of the ten multiple-choice
++games preserves the exact question, available answers and round counter
++after the restart prompt is dismissed, in both languages. Existing tests
++also exercise confirmation, completed results, and one daily round.
++The full local browser suite returned 91 pass and 10 intentionally skipped
++connected cases. A separate read-only public check returned 36/36 game
++routes in each language and 3/3 representative guest rankings. This is
++not proof of real-account parity and does not authorize publication.
+diff --git a/tests/e2e/run-guard.spec.ts b/tests/e2e/run-guard.spec.ts
+index 8125eca..12db73c 100644
+--- a/tests/e2e/run-guard.spec.ts
++++ b/tests/e2e/run-guard.spec.ts
+@@ -1,4 +1,5 @@
+ import { expect, test, type Page } from '@playwright/test';
++import { games, gamePath } from '../../lib/catalog';
+ 
+ test.use({viewport:{width:320,height:680},hasTouch:true,isMobile:true});
+ 
+@@ -59,3 +60,31 @@ test('Spanish daily challenge can cancel exit and resume at the same question',a
+   await tapConfirm(page,'Salir del juego','¿Salir de la partida? Perderás el progreso actual.',false);
+   expect(await question.innerText()).toBe(before);
+ });
++
++
++for(const locale of ['en','es'] as const){
++  const en=locale==='en';
++  for(const game of games.filter(item=>item.engine==='quiz')){
++    test(`cancel restart preserves the exact question and options: ${game.id} (${locale})`,async({page})=>{
++      const response=await page.goto(gamePath(locale,game));
++      expect(response?.status()).toBe(200);
++      await page.getByRole('button',{name:en?'Start game':'Empezar partida',exact:true}).tap();
++      const host=page.locator('.game-stage');
++      const question=host.locator('.exercise');
++      const options=question.locator('.option');
++      await expect(options.first()).toBeVisible();
++      const choices=await options.allTextContents();
++      const prompt=await question.locator('h2').innerText();
++      const counter=await question.locator('.counter').innerText();
++      await tapConfirm(page,en?'Restart':'Reiniciar',en
++        ?'Restart this game? Your current progress will be lost.'
++        :'¿Reiniciar la partida? Perderás el progreso actual.',false);
++      await expect(question.locator('h2')).toHaveText(prompt);
++      await expect(question.locator('.counter')).toHaveText(counter);
++      expect(await options.allTextContents()).toEqual(choices);
++      await options.first().tap();
++      await expect(question.getByRole('button',{name:en?'Next round':'Siguiente ronda',exact:true})).toBeVisible();
++      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++    });
++  }
++}
