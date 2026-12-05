@@ -1,0 +1,165 @@
+commit f4c223779660d2b52cca1077be6aea3b9ea8e58c
+Author: Codex <codex@openai.com>
+Date:   Sat Dec 5 03:33:11 2026 +0100
+
+    Add sourced retired Ligue 1 players to Radar practice
+
+diff --git a/lib/games/radar-entry.ts b/lib/games/radar-entry.ts
+index cb03b5a348ac3025fb8756c60244e1dc9e1523a6..646041b13eea589b695331a68b4316d5b071de39 100644
+--- a/lib/games/radar-entry.ts
++++ b/lib/games/radar-entry.ts
+@@ -1,7 +1,7 @@
+ import { clubs,type ClubId } from './football';
+ import { radarPlayers, type RadarGuessPlayer } from './football-play';
+ import { radarPlayersForScope, type FootballLeague, type FootballScope } from './quiz-football-scope';
+-import { reviewedEnglandRetired, reviewedSpainRetired, reviewedGermanyRetired, reviewedItalyRetired } from './radar-retired-review';
++import { reviewedEnglandRetired, reviewedSpainRetired, reviewedGermanyRetired, reviewedItalyRetired, reviewedFranceRetired } from './radar-retired-review';
+ import raw from './content/radar-roster-v1.json';
+ 
+ type Row=[string,string[],string|null,string[]];
+@@ -33,6 +33,7 @@ const reviewedRows=(rows:readonly {
+ const reviewedByLeague:Partial<Record<FootballLeague,readonly Row[]>>={
+   england:reviewedRows(reviewedEnglandRetired),spain:reviewedRows(reviewedSpainRetired),
+   germany:reviewedRows(reviewedGermanyRetired),italy:reviewedRows(reviewedItalyRetired),
++  france:reviewedRows(reviewedFranceRetired),
+ };
+ const allReviewedRows=Object.values(reviewedByLeague).flat();
+ const reviewedRowsForScope=(scope:FootballScope):readonly Row[]=>
+diff --git a/lib/games/radar-retired-review.ts b/lib/games/radar-retired-review.ts
+index 54b08472e9d102df3ee1dbf28179ac727a798a60..29048488c0bcd1dab22f11b66d857f82a03cec2c 100644
+--- a/lib/games/radar-retired-review.ts
++++ b/lib/games/radar-retired-review.ts
+@@ -117,3 +117,36 @@ export const reviewedItalyRetired = [
+     clubs:['Bologna FC 1909','UC Sampdoria','SS Lazio'],
+     source:'https://www.legaseriea.it/serie-a/news/buon-compleanno-roberto-mancini'},
+ ] as const;
++
++// Verified senior French top-flight clubs only. Repeated spells and teams
++// that the player only represented outside the top flight are excluded.
++export const reviewedFranceRetired = [
++  {name:'Fabien Barthez',aliases:['Barthez'],role:'GK',
++    clubs:['Toulouse FC','Marseille','Monaco','FC Nantes'],
++    source:'https://www.fff.fr/equipe-nationale/joueur/8457-barthez-fabien/fiche.html'},
++  {name:'Claude Makélélé',aliases:['Makélélé'],role:'MF',
++    clubs:['FC Nantes','Marseille','Paris Saint-Germain'],
++    source:'https://www.fff.fr/equipe-nationale/joueur/9785-makelele-claude/fiche.html'},
++  {name:'Pauleta',aliases:['Pedro Pauleta','Pedro Miguel Pauleta'],role:'FW',
++    clubs:['FC Girondins de Bordeaux','Paris Saint-Germain'],
++    source:'https://ligue1.com/en/articles/l1_article_4970-happy-birthday-pauleta'},
++  {name:'Ludovic Giuly',aliases:['Giuly'],role:'FW',
++    clubs:['Olympique Lyonnais','Monaco','Paris Saint-Germain','FC Lorient'],
++    source:'https://ligue1.com/en/articles/l1_article_2871-'},
++  // Do not register the surname alone: Cissé is not a unique identifier.
++  {name:'Djibril Cissé',aliases:[],role:'FW',
++    clubs:['AJ Auxerre','Marseille','SC Bastia'],
++    source:'https://www.fff.fr/equipe-nationale/joueur/8441-cisse-djibril/fiche.html'},
++  {name:'Éric Carrière',aliases:[],role:'MF',
++    clubs:['FC Nantes','Olympique Lyonnais','RC Lens'],
++    source:'https://www.fff.fr/equipe-nationale/joueur/8719-carriere-eric/fiche.html'},
++  {name:'Mickaël Landreau',aliases:['Landreau'],role:'GK',
++    clubs:['FC Nantes','Paris Saint-Germain','Lille OSC','SC Bastia'],
++    source:'https://ligue1.com/fr/articles/l1_article_292-'},
++  {name:'Sylvain Wiltord',aliases:['Wiltord'],role:'FW',
++    clubs:['Stade Rennais','FC Girondins de Bordeaux','Olympique Lyonnais','Marseille'],
++    source:'https://www.fff.fr/equipe-nationale/joueur/8611-wiltord-sylvain/fiche.html'},
++  {name:'Mamadou Niang',aliases:[],role:'FW',
++    clubs:['ESTAC Troyes','Racing Club de Strasbourg Alsace','Marseille'],
++    source:'https://ligue1.com/fr/articles/l1_article_4085-'},
++] as const;
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index 8da81443e80b28b865b9a8cef931a8e5d3b752f2..fb41984ce27bce11ce9a1736deb5c89ed26e577a 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -107,3 +107,13 @@ and All; Easy targets, daily and ranked are unchanged. Club clues use the
+ listed senior Serie A appearances only. Practice treats selected official
+ and short names (such as SSC Napoli and Napoli) as the same club.
+ This is not a reconstruction of the exact 99 previously reported live.
++
++## Reviewed retired Ligue 1 players in Radar practice
++
++Nine former Ligue 1 players, including Makélélé, Pauleta and Barthez,
++bring the local supplement to 88 rows. All five major leagues now have a
++separate reviewed retired-player supplement. The new French set can
++appear in France, Top five and All on Standard and Hard practice.
++Only documented senior French top-flight clubs contribute to the new
++similarity clues. Original Easy targets, daily and ranked are unchanged.
++This is not exact identity parity with the 99 previously reported live.
+diff --git a/tests/e2e/radar-recovery.spec.ts b/tests/e2e/radar-recovery.spec.ts
+index 8082520a09585f44839ef7a46280fd3dea2cbc4f..b1ffbf5c01ff5a5ad8ed154137db344468d6788d 100644
+--- a/tests/e2e/radar-recovery.spec.ts
++++ b/tests/e2e/radar-recovery.spec.ts
+@@ -196,3 +196,38 @@ test('Serie A practice finds a retired keeper by alias and offers a career clue
+     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+   }finally{await ctx.close();}
+ });
++
++test('Ligue 1 practice accepts an accentless name and compares Ligue 1 clubs in Spanish on mobile',async({browser,baseURL})=>{
++  const pool=radarPracticeTargetPool('france','hard');
++  let seed=1;
++  while(seed<5000&&pool[Math.floor(random(seed)()*pool.length)].name!=='Claude Makélélé')seed++;
++  expect(seed).toBeLessThan(5000);
++  const ctx=await browser.newContext({...devices['iPhone 13'],viewport:{width:320,height:680},baseURL});
++  try{
++    await ctx.addInitScript(seed=>{
++      const previous=crypto.getRandomValues.bind(crypto);
++      Object.defineProperty(crypto,'getRandomValues',{value:(array:ArrayBufferView<ArrayBuffer>)=>{
++        if(array instanceof Uint32Array&&array.length===1){array[0]=seed;return array;}
++        return previous(array);
++      }});
++    },seed);
++    const page=await ctx.newPage();
++    await page.goto('/es/juegos/radar-de-jugadores');
++    await page.getByRole('combobox',{name:'Liga',exact:true}).selectOption('france');
++    await page.getByRole('combobox',{name:'Dificultad',exact:true}).selectOption('hard');
++    await page.getByRole('button',{name:'Empezar partida',exact:true}).tap();
++    await page.getByRole('button',{name:'Pista de posición',exact:true}).tap();
++    await expect(page.getByText('Pista · posición Centrocampo',{exact:true})).toBeVisible();
++    const input=page.getByRole('textbox',{name:'Futbolista',exact:true});
++    const compare=page.getByRole('button',{name:'Comparar jugador',exact:true});
++    await input.fill('Mickael Landreau');
++    await compare.tap();
++    await expect(page.locator('.radar-results strong').first()).toHaveText('Mickaël Landreau');
++    await expect(page.locator('.radar-results li').first()).toContainText('Clubes registrados en común 2');
++    await input.fill('Makelele');
++    await expect(page.getByRole('button',{name:'Claude Makélélé',exact:true})).toBeVisible();
++    await compare.tap();
++    await expect(page.locator('.results').getByText(/^Correcto: Claude Makélélé(?: · Récord personal)?$/)).toBeVisible();
++    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++  }finally{await ctx.close();}
++});
+diff --git a/tests/unit/radar-recovery.test.ts b/tests/unit/radar-recovery.test.ts
+index 3f2dcddd74da0f6e000e3992f60231a3b30deb95..ff59b2fa4036d46cf430b2acb5b44699b3fe72db 100644
+--- a/tests/unit/radar-recovery.test.ts
++++ b/tests/unit/radar-recovery.test.ts
+@@ -186,3 +186,31 @@ test('reviewed Serie A players join only eligible practice target and guess scop
+   const archived=radarPracticePlayer(resolveRadarEntry('Matteo Politano','italy',false,true)!,'italy');
+   assert.ok(radarPracticeDistance(zola,archived).shared.includes('napoli'));
+ });
++
++test('reviewed Ligue 1 players stay in local practice and keep accented aliases unambiguous',async()=>{
++  const {reviewedFranceRetired}=await import('../../lib/games/radar-retired-review');
++  const {suggestRadarEntries}=await import('../../lib/games/radar-entry');
++  assert.equal(new Set(reviewedFranceRetired.map(({name})=>radarNameKey(name))).size,9);
++  for(const row of reviewedFranceRetired){
++    assert.ok(['ligue1.com','www.fff.fr'].includes(new URL(row.source).hostname));
++    for(const scope of ['all','top-five','france'] as const){
++      const guess=resolveRadarEntry(row.name,scope,false,true)!;
++      assert.equal(guess.name,row.name);
++      assert.equal(radarPracticePlayer(guess,scope).career.length,row.clubs.length,row.name);
++      for(const difficulty of ['standard','hard'] as const)
++        assert.ok(radarPracticeTargetPool(scope,difficulty).some(target=>target.name===row.name),row.name);
++      assert.ok(!radarPracticeTargetPool(scope,'easy').some(target=>target.name===row.name));
++      assert.equal(resolveRadarEntry(row.name,scope),undefined,row.name);
++      assert.equal(resolveRadarEntry(row.name,scope,true,true),undefined,row.name);
++    }
++    for(const scope of ['england','spain','germany','italy'] as const)
++      assert.equal(resolveRadarEntry(row.name,scope,false,true),undefined);
++  }
++  assert.equal(resolveRadarEntry('Makelele','france',false,true)?.name,'Claude Makélélé');
++  assert.ok(suggestRadarEntries('mickael land','france',false,8,true).includes('Mickaël Landreau'));
++  assert.equal(resolveRadarEntry('Djibril Cisse','france',false,true)?.name,'Djibril Cissé');
++  assert.notEqual(resolveRadarEntry('Cisse','france',false,true)?.name,'Djibril Cissé');
++  const makelele=radarPracticePlayer(resolveRadarEntry('Makelele','france',false,true)!,'france');
++  const landreau=radarPracticePlayer(resolveRadarEntry('Landreau','france',false,true)!,'france');
++  assert.deepEqual([...radarPracticeDistance(makelele,landreau).shared].sort(),['fc nantes','paris saint germain']);
++});
