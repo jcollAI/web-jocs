@@ -1,0 +1,125 @@
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index 9f78c33..516e9af 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -147,3 +147,16 @@ The full local browser suite returned 91 pass and 10 intentionally skipped
+ connected cases. A separate read-only public check returned 36/36 game
+ routes in each language and 3/3 representative guest rankings. This is
+ not proof of real-account parity and does not authorize publication.
++
++## Browser parity around UTC midnight
++
++Run with the reconstructed build listening on loopback:
++`CHROMIUM=/path/to/chromium node --import tsx recovery/compare-daily-browser.mts`.
++This harness allows only anonymous same-origin asset GETs to the public
++site, removes Set-Cookie and blocks service workers, APIs and writes.
++At 320 CSS px, all 20 snapshots matched across the five daily games,
++two languages and 30 seconds either side of 2026-12-05 00:00 UTC. We
++compare the opening visible state, plus all five flag rounds,
++and explicitly check the new UTC day's Flag and Sudoku content differs.
++This does not compare the hidden daily word, score writes, real accounts,
++all dates or the full gameplay of every daily game.
+diff --git a/recovery/compare-daily-browser.mts b/recovery/compare-daily-browser.mts
+new file mode 100644
+index 0000000..841da42
+--- /dev/null
++++ b/recovery/compare-daily-browser.mts
+@@ -0,0 +1,98 @@
++import assert from 'node:assert/strict';
++import { createHash } from 'node:crypto';
++import { chromium, type Page } from 'playwright';
++import { challenges, gameById, gamePath } from '../lib/catalog';
++
++const live='https://silent-snow-7c62.joancollserrat4.workers.dev';
++const draft=process.env.KIVORRA_LOCAL_DRAFT??'http://127.0.0.1:4286';
++const local=new URL(draft);
++if(local.hostname!=='127.0.0.1'||local.protocol!=='http:'||local.origin!==draft||Number(local.port)<1024)
++  throw new Error('The reconstructed build must run on an isolated loopback port.');
++
++const moments=['2026-12-04T23:59:30Z','2026-12-05T00:00:30Z'];
++const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
++async function snapshot(page:Page,gameId:string,locale:'en'|'es',moment:string){
++  const toolbar=page.locator('.stage-toolbar strong');
++  await toolbar.waitFor();
++  assert.ok((await toolbar.innerText()).includes(moment.slice(0,10)),'Expected fixed UTC date');
++  const exercise=page.locator('.game-stage .exercise');
++  await exercise.locator('h2').waitFor();
++  const first=await exercise.evaluate(el=>({
++    text:(el as HTMLElement).innerText.replace(/\s+/g,' ').trim(),
++    visuals:Array.from(el.querySelectorAll('img')).map(img=>[img.alt,new URL(img.currentSrc||img.src,location.href).pathname]),
++    cards:Array.from(el.querySelectorAll('.sudoku-grid button')).map(button=>button.textContent||''),
++  }));
++  const flags=[];
++  if(gameId==='flag-master'){
++    for(let i=0;i<5;i++){
++      const options=exercise.locator('.options-grid .option');
++      await options.first().waitFor();
++      const visual=await exercise.locator('.engine-feature img').getAttribute('src');
++      flags.push({visual:visual?new URL(visual,page.url()).pathname:null,choices:await options.allTextContents()});
++      if(i<4){
++        await options.first().tap();
++        await exercise.getByRole('button',{name:locale==='en'?'Next round':'Siguiente ronda',exact:true}).tap();
++      }
++    }
++  }
++  return hash({first,flags});
++}
++
++const browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--no-sandbox']});
++const assetCache=new Map<string,Promise<{status:number;headers:Record<string,string>;body:Buffer}>>();
++function publicGet(url:string){
++  const cached=assetCache.get(url);
++  if(cached)return cached;
++  const response=fetch(url,{method:'GET',redirect:'error',signal:AbortSignal.timeout(20000)})
++    .then(async r=>{
++      const headers=new Headers(r.headers);
++      for(const field of ['content-length','content-encoding','set-cookie','transfer-encoding'])headers.delete(field);
++      return {status:r.status,headers:Object.fromEntries(headers),body:Buffer.from(await r.arrayBuffer())};
++    });
++  assetCache.set(url,response);
++  return response;
++}
++const differentDates=new Map<string,(string|null)[]>();
++const rows:{locale:string;id:string;day:string;status:string;reason?:string}[]=[];
++try{
++  for(const locale of ['en','es'] as const)for(const moment of moments){
++    const context=await browser.newContext({viewport:{width:320,height:680},timezoneId:'Europe/Madrid',hasTouch:true,serviceWorkers:'block'});
++    try{
++      // Production is strictly read-only. Exclude all API requests, external
++      // resources and writes even if an interactive control attempts one.
++      await context.route('**/*',async route=>{
++        const req=route.request(),u=new URL(req.url());
++        if(req.method()!=='GET'||![live,draft].includes(u.origin)||u.pathname.startsWith('/api/'))return route.abort();
++        if(u.origin===draft)return route.continue();
++        try{return await route.fulfill(await publicGet(u.href));}catch{return route.abort();}
++      });
++      const publicPage=await context.newPage(),draftPage=await context.newPage();
++      for(const page of [publicPage,draftPage]){page.setDefaultTimeout(12000);page.setDefaultNavigationTimeout(24000);await page.clock.setFixedTime(new Date(moment));}
++      for(const challenge of challenges){
++        const id=challenge.gameId;
++        const game=gameById(id);
++        if(!game)throw new Error('Missing daily game '+id);
++        try{
++          const path=gamePath(locale,game)+'?mode=daily';
++          const snapshots=await Promise.allSettled([[publicPage,live],[draftPage,draft]].map(async([page,origin])=>{
++            const p=page as Page;
++            const response=await p.goto(origin+path,{waitUntil:'domcontentloaded'});
++            assert.equal(response?.status(),200);
++            await p.getByRole('button',{name:locale==='en'?'Start game':'Empezar partida',exact:true}).tap();
++            return snapshot(p,id,locale,moment);
++          }));
++          const issue=snapshots.find(row=>row.status==='rejected');
++          if(issue?.status==='rejected')throw issue.reason;
++          const values=snapshots.map(row=>row.status==='fulfilled'?row.value:null);
++          rows.push({locale,id,day:moment.slice(0,10),status:values[0]===values[1]?'match':'different'});
++          const key=locale+':'+id;
++          differentDates.set(key,[...(differentDates.get(key)??[]),values[0]]);
++        }catch(e){rows.push({locale,id,day:moment.slice(0,10),status:'not-verified',reason:String(e).split('\n')[0]});}
++      }
++    }finally{await context.close();}
++  }
++}finally{await browser.close();}
++const checkedDateChange=[...differentDates].filter(([key])=>key.endsWith(':flag-master')||key.endsWith(':sudoku'))
++  .map(([key,values])=>({key,changed:values.length===2&&values[0]!==values[1]}));
++console.log(JSON.stringify({rows,checkedDateChange},null,2));
++if(rows.some(row=>row.status!=='match')||checkedDateChange.length!==4||checkedDateChange.some(row=>!row.changed))process.exitCode=1;
