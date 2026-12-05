@@ -1,0 +1,185 @@
+From e115e5130302ad4465dc83ac09d5fc1d7e37e94c Mon Sep 17 00:00:00 2001
+From: TEK <tek@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 02:32:22 +0100
+Subject: [PATCH] Add eight sourced retired Bundesliga players to Radar
+ practice
+
+---
+ DATA-SOURCES.md                   | 10 ++++++++++
+ lib/games/radar-entry.ts          |  3 ++-
+ lib/games/radar-retired-review.ts | 29 +++++++++++++++++++++++++++++
+ recovery/STATUS.md                |  8 ++++++++
+ tests/e2e/radar-recovery.spec.ts  | 30 ++++++++++++++++++++++++++++++
+ tests/unit/radar-recovery.test.ts | 29 +++++++++++++++++++++++++++++
+ 6 files changed, 108 insertions(+), 1 deletion(-)
+
+diff --git a/DATA-SOURCES.md b/DATA-SOURCES.md
+index 2a0164f..842600c 100644
+--- a/DATA-SOURCES.md
++++ b/DATA-SOURCES.md
+@@ -56,3 +56,13 @@ from league and clubs, such as [Juan Carlos Valerón's appearances](https://www.
+ The new scoped profiles apply in Spain, Top five and All practice. The
+ archived goalkeeper appears as Diego López Rodríguez, not the existing
+ active Valencia forward Diego López. No alias overrides that active name.
++
++### Reviewed retired Bundesliga players for Radar practice
++
++The [retired supplement](lib/games/radar-retired-review.ts) includes eight
++manually verified German top-flight profiles, for Germany, Top five and All
++local practice. Each records sourced senior club facts, for example
++[Michael Ballack](https://www.bundesliga.com/en/bundesliga/news/michael-ballack-bayern-munich-leverkusen-germany-legend-24473)
++and [Bernd Schneider](https://www.bayer04.de/en-us/news/bayer04/legends-schnix-the-white-brazilian).
++The lot is a set of Bundesliga facts, not a complete career or proof of
++played clubs in other filters.
+diff --git a/lib/games/radar-entry.ts b/lib/games/radar-entry.ts
+index f40af4c..f198030 100644
+--- a/lib/games/radar-entry.ts
++++ b/lib/games/radar-entry.ts
+@@ -1,7 +1,7 @@
+ import { clubs,type ClubId } from './football';
+ import { radarPlayers, type RadarGuessPlayer } from './football-play';
+ import { radarPlayersForScope, type FootballLeague, type FootballScope } from './quiz-football-scope';
+-import { reviewedEnglandRetired, reviewedSpainRetired } from './radar-retired-review';
++import { reviewedEnglandRetired, reviewedSpainRetired, reviewedGermanyRetired } from './radar-retired-review';
+ import raw from './content/radar-roster-v1.json';
+ 
+ type Row=[string,string[],string|null,string[]];
+@@ -32,6 +32,7 @@ const reviewedRows=(rows:readonly {
+ }[]):Row[]=>rows.map(({name,aliases,role,clubs})=>[name,[...aliases],role,[...clubs]]);
+ const reviewedByLeague:Partial<Record<FootballLeague,readonly Row[]>>={
+   england:reviewedRows(reviewedEnglandRetired),spain:reviewedRows(reviewedSpainRetired),
++  germany:reviewedRows(reviewedGermanyRetired),
+ };
+ const allReviewedRows=Object.values(reviewedByLeague).flat();
+ const reviewedRowsForScope=(scope:FootballScope):readonly Row[]=>
+diff --git a/lib/games/radar-retired-review.ts b/lib/games/radar-retired-review.ts
+index 265b3a9..001e981 100644
+--- a/lib/games/radar-retired-review.ts
++++ b/lib/games/radar-retired-review.ts
+@@ -57,3 +57,32 @@ export const reviewedSpainRetired = [
+     clubs:['Real Madrid','Villarreal CF','Sevilla FC','RCD Espanyol'],
+     source:'https://campaigns.rcdespanyol.com/es/noticia/diego-lopez-cumple-250-partidos-con-victoria/4491'},
+ ] as const;
++
++// Verified German top-flight senior clubs. A player's other leagues and
++// reserves are not added on the basis of these sources.
++export const reviewedGermanyRetired = [
++  {name:'Michael Ballack',aliases:['Ballack'],role:'MF',
++    clubs:['1. FC Kaiserslautern','Bayer 04 Leverkusen','Bayern Munich'],
++    source:'https://www.bundesliga.com/en/bundesliga/news/michael-ballack-bayern-munich-leverkusen-germany-legend-24473'},
++  {name:'Stefan Effenberg',aliases:['Effenberg','Effe'],role:'MF',
++    clubs:['Borussia Mönchengladbach','Bayern Munich','VfL Wolfsburg'],
++    source:'https://www.bundesliga.com/en/bundesliga/news/stefan-effenberg-bayern-munich-gladbach-old-school-driving-force-with-a-will-to-succeed-24494'},
++  {name:'Andreas Möller',aliases:['Andreas Moeller'],role:'MF',
++    clubs:['Eintracht Frankfurt','Borussia Dortmund','FC Schalke 04'],
++    source:'https://www.bundesliga.com/en/faq/10-things-on-the-bundesliga/lothar-matthaus-paul-breitner-and-the-best-bundesliga-midfielders-of-all-time-10556'},
++  {name:'Mario Gómez',aliases:[],role:'FW',
++    clubs:['VfB Stuttgart','Bayern Munich','VfL Wolfsburg'],
++    source:'https://www.vfb.de/de/vfb/aktuell/neues/profis/2017/verpflichtung-mario-gomez/'},
++  {name:'Jens Lehmann',aliases:[],role:'GK',
++    clubs:['FC Schalke 04','Borussia Dortmund','VfB Stuttgart'],
++    source:'https://www.bundesliga.com/en/bundesliga/news/all-time-most-clean-sheets-in-germany-manuel-neuer-kahn-lehmann-maier-14474'},
++  {name:'Fredi Bobic',aliases:[],role:'FW',
++    clubs:['VfB Stuttgart','Borussia Dortmund','Hannover 96','Hertha BSC'],
++    source:'https://www.bundesliga.com/de/bundesliga/news/60-jahre-ruckblick-besondere-momente-highlights-fredi-bobic-24839'},
++  {name:'Oliver Neuville',aliases:['Neuville'],role:'FW',
++    clubs:['Hansa Rostock','Bayer 04 Leverkusen','Borussia Mönchengladbach'],
++    source:'https://datencenter.dfb.de/personen/3890/spieler'},
++  {name:'Bernd Schneider',aliases:['Schnix'],role:'MF',
++    clubs:['Eintracht Frankfurt','Bayer 04 Leverkusen'],
++    source:'https://www.bayer04.de/en-us/news/bayer04/legends-schnix-the-white-brazilian'},
++] as const;
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index 4a663ab..b99aa3b 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -89,3 +89,11 @@ complete careers or presumed international teams. The active Diego López
+ and retired goalkeeper Diego López Rodríguez remain separate, and Valerón's
+ accentless alias is accepted. Standard and Hard practice can draw the new
+ players; the ranked/daily target and guess rosters did not change.
++
++## Reviewed retired Bundesliga players in Radar practice
++
++Eight former players were added only to Germany, Top five and All practice,
++bringing the supplement to 70 rows (not the reported 99 live rows). Standard
++and Hard practice can draw the eight; difficulty Easy, ranked, and daily
++remain unchanged. The sources list selected senior German top-flight clubs,
++with spelling variants and verified aliases such as Schnix.
+diff --git a/tests/e2e/radar-recovery.spec.ts b/tests/e2e/radar-recovery.spec.ts
+index a9b26a7..ab0a18a 100644
+--- a/tests/e2e/radar-recovery.spec.ts
++++ b/tests/e2e/radar-recovery.spec.ts
+@@ -132,3 +132,33 @@ test('Spanish league practice separates the two Diego López players and accepts
+     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+   }finally{await ctx.close();}
+ });
++
++test('Bundesliga practice recognizes the historic nickname Schnix and uses the verified position',async({browser,baseURL})=>{
++  const pool=radarPracticeTargetPool('germany','hard');
++  let seed=1;
++  while(seed<5000&&pool[Math.floor(random(seed)()*pool.length)].name!=='Bernd Schneider')seed++;
++  expect(seed).toBeLessThan(5000);
++  const ctx=await browser.newContext({...devices['iPhone 13'],viewport:{width:320,height:680},baseURL});
++  try{
++    await ctx.addInitScript(seed=>{
++      const previous=crypto.getRandomValues.bind(crypto);
++      Object.defineProperty(crypto,'getRandomValues',{value:(array:ArrayBufferView<ArrayBuffer>)=>{
++        if(array instanceof Uint32Array&&array.length===1){array[0]=seed;return array;}
++        return previous(array);
++      }});
++    },seed);
++    const page=await ctx.newPage();
++    await page.goto('/en/games/player-radar');
++    await page.getByRole('combobox',{name:'League',exact:true}).selectOption('germany');
++    await page.getByRole('combobox',{name:'Difficulty',exact:true}).selectOption('hard');
++    await page.getByRole('button',{name:'Start game',exact:true}).tap();
++    await page.getByRole('button',{name:'Position hint',exact:true}).tap();
++    await expect(page.getByText('Hint · position Midfield',{exact:true})).toBeVisible();
++    const input=page.getByRole('textbox',{name:'Footballer',exact:true});
++    await input.fill('Schnix');
++    await expect(page.getByRole('button',{name:'Bernd Schneider',exact:true})).toBeVisible();
++    await page.getByRole('button',{name:'Compare player',exact:true}).tap();
++    await expect(page.locator('.results').getByText(/^Correct: Bernd Schneider(?: · Personal best)?$/)).toBeVisible();
++    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++  }finally{await ctx.close();}
++});
+diff --git a/tests/unit/radar-recovery.test.ts b/tests/unit/radar-recovery.test.ts
+index ddcb76f..161572a 100644
+--- a/tests/unit/radar-recovery.test.ts
++++ b/tests/unit/radar-recovery.test.ts
+@@ -127,3 +127,32 @@ test('reviewed La Liga players are scoped to practice, with accented aliases and
+   const mendieta=resolveRadarEntry('mendieta','spain',false,true)!;
+   assert.ok(radarPracticeDistance(radarPracticePlayer(joaquin,'spain'),radarPracticePlayer(mendieta,'spain')).shared.includes('valencia cf'));
+ });
++
++test('reviewed Bundesliga players and aliases remain isolated to the intended practice modes',async()=>{
++  const {reviewedGermanyRetired}=await import('../../lib/games/radar-retired-review');
++  const {suggestRadarEntries}=await import('../../lib/games/radar-entry');
++  assert.equal(new Set(reviewedGermanyRetired.map(({name})=>radarNameKey(name))).size,8);
++  const approvedHosts=['www.bundesliga.com','www.vfb.de','datencenter.dfb.de','www.bayer04.de'];
++  for(const row of reviewedGermanyRetired){
++    assert.ok(approvedHosts.includes(new URL(row.source).hostname));
++    for(const scope of ['all','top-five','germany'] as const){
++      const guess=resolveRadarEntry(row.name,scope,false,true)!;
++      assert.equal(guess.name,row.name);
++      assert.equal(radarPracticePlayer(guess,scope).career.length,row.clubs.length);
++      for(const difficulty of ['standard','hard'] as const)
++        assert.ok(radarPracticeTargetPool(scope,difficulty).some(target=>target.name===row.name));
++      assert.equal(resolveRadarEntry(row.name,scope),undefined);
++      assert.equal(resolveRadarEntry(row.name,scope,true,true),undefined);
++    }
++    for(const scope of ['england','spain','italy','france'] as const)
++      assert.equal(resolveRadarEntry(row.name,scope,false,true),undefined);
++  }
++  assert.equal(resolveRadarEntry('andreas moller','germany',false,true)?.name,'Andreas Möller');
++  assert.equal(resolveRadarEntry('Mario Gomez','germany',false,true)?.name,'Mario Gómez');
++  assert.equal(resolveRadarEntry('Schnix','germany',false,true)?.name,'Bernd Schneider');
++  assert.ok(suggestRadarEntries('schnix','germany',false,8,true).includes('Bernd Schneider'));
++  assert.ok(!suggestRadarEntries('schnix','all').includes('Bernd Schneider'));
++  const player=resolveRadarEntry('Schnix','germany',false,true)!;
++  const other=resolveRadarEntry('Ballack','germany',false,true)!;
++  assert.ok(radarPracticeDistance(radarPracticePlayer(player,'germany'),radarPracticePlayer(other,'germany')).shared.includes('bayer 04 leverkusen'));
++});
+-- 
+2.56.1
+
