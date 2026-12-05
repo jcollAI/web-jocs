@@ -1,0 +1,25 @@
+From 08250cb921a98e0f5a9d12104ceec08c5102e4aa Mon Sep 17 00:00:00 2001
+From: TEK <tek@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 01:31:58 +0100
+Subject: [PATCH] Allow the personal best suffix in the Radar browser replay
+
+---
+ tests/e2e/radar-recovery.spec.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/tests/e2e/radar-recovery.spec.ts b/tests/e2e/radar-recovery.spec.ts
+index 7f46767..f803fde 100644
+--- a/tests/e2e/radar-recovery.spec.ts
++++ b/tests/e2e/radar-recovery.spec.ts
+@@ -95,7 +95,7 @@ test('Premier League practice accepts a reviewed retired player and his alias at
+     await input.fill('Andy Cole');
+     await expect(page.getByRole('button',{name:'Andrew Cole',exact:true})).toBeVisible();
+     await page.getByRole('button',{name:'Compare player',exact:true}).tap();
+-    await expect(page.getByText('Correct: Andrew Cole',{exact:true})).toBeVisible();
++    await expect(page.locator('.results').getByText(/^Correct: Andrew Cole(?: · Personal best)?$/)).toBeVisible();
+     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+   }finally{await ctx.close();}
+ });
+-- 
+2.56.1
+
