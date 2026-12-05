@@ -1,0 +1,237 @@
+From 77c5c0c021f63188f5ce2f45a36b0a814d200008 Mon Sep 17 00:00:00 2001
+From: TEK <tek@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 02:02:59 +0100
+Subject: [PATCH] Add eight sourced retired La Liga players to Radar practice
+
+---
+ DATA-SOURCES.md                   |  9 +++++++++
+ lib/games/radar-entry.ts          | 25 ++++++++++++++---------
+ lib/games/radar-retired-review.ts | 31 +++++++++++++++++++++++++++++
+ recovery/STATUS.md                | 11 +++++++++++
+ tests/e2e/radar-recovery.spec.ts  | 33 +++++++++++++++++++++++++++++++
+ tests/unit/radar-recovery.test.ts | 29 +++++++++++++++++++++++++++
+ 6 files changed, 129 insertions(+), 9 deletions(-)
+
+diff --git a/DATA-SOURCES.md b/DATA-SOURCES.md
+index 2131b3d..2a0164f 100644
+--- a/DATA-SOURCES.md
++++ b/DATA-SOURCES.md
+@@ -47,3 +47,12 @@ assumed national selections. This source is kept separate from the pinned
+ OpenFootballBase roster. The additions are visible only in Radar practice
+ with England, Top five, or All; daily and ranked target and guess rosters
+ are not expanded.
++
++### Reviewed retired La Liga players for Radar practice
++
++The [retired supplement](lib/games/radar-retired-review.ts) also contains
++eight manually verified Spanish top-flight profiles, with sourced club facts
++from league and clubs, such as [Juan Carlos Valerón's appearances](https://www.udlaspalmas.es/noticias/valeron-alcanza-los-400-partidos-en-primera-division).
++The new scoped profiles apply in Spain, Top five and All practice. The
++archived goalkeeper appears as Diego López Rodríguez, not the existing
++active Valencia forward Diego López. No alias overrides that active name.
+diff --git a/lib/games/radar-entry.ts b/lib/games/radar-entry.ts
+index adf4aaf..f40af4c 100644
+--- a/lib/games/radar-entry.ts
++++ b/lib/games/radar-entry.ts
+@@ -1,7 +1,7 @@
+ import { clubs,type ClubId } from './football';
+ import { radarPlayers, type RadarGuessPlayer } from './football-play';
+ import { radarPlayersForScope, type FootballLeague, type FootballScope } from './quiz-football-scope';
+-import { reviewedEnglandRetired } from './radar-retired-review';
++import { reviewedEnglandRetired, reviewedSpainRetired } from './radar-retired-review';
+ import raw from './content/radar-roster-v1.json';
+ 
+ type Row=[string,string[],string|null,string[]];
+@@ -27,15 +27,20 @@ function convert(league:FootballLeague|'legends'){
+   if(!converted.has(league))converted.set(league,source[league].map(convertRow));
+   return converted.get(league)!;
+ }
+-const officialRetiredRows:readonly Row[]=reviewedEnglandRetired.map(({name,aliases,role,clubs})=>[name,[...aliases],role,[...clubs]]);
+-const reviewedEntries=officialRetiredRows.map(convertRow);
+-const reviewedNames=new Set(reviewedEntries.map(entry=>radarNameKey(entry.name)));
+-const inReviewedScope=(scope:FootballScope)=>scope==='all'||scope==='top-five'||scope==='england';
++const reviewedRows=(rows:readonly {
++  name:string;aliases:readonly string[];role:string;clubs:readonly string[];
++}[]):Row[]=>rows.map(({name,aliases,role,clubs})=>[name,[...aliases],role,[...clubs]]);
++const reviewedByLeague:Partial<Record<FootballLeague,readonly Row[]>>={
++  england:reviewedRows(reviewedEnglandRetired),spain:reviewedRows(reviewedSpainRetired),
++};
++const allReviewedRows=Object.values(reviewedByLeague).flat();
++const reviewedRowsForScope=(scope:FootballScope):readonly Row[]=>
++  scope==='all'||scope==='top-five'?allReviewedRows:reviewedByLeague[scope]??[];
+ 
+ const indexes=new Map<string,{players:RadarGuessPlayer[];names:Map<string,RadarGuessPlayer>;aliases:Map<string,RadarGuessPlayer[]>}>();
+ function index(scope:FootballScope,daily:boolean,reviewedPractice=false){
+-  const includeReviewed=!daily&&reviewedPractice&&inReviewedScope(scope);
+-  const key=daily?'daily':scope+(includeReviewed?'.reviewed-practice':'');
++  const reviewed=!daily&&reviewedPractice?reviewedRowsForScope(scope):[];
++  const key=daily?'daily':scope+(reviewed.length?'.reviewed-practice':'');
+   if(!indexes.has(key)){
+     const curated=daily?radarPlayers:radarPlayersForScope(scope);
+     const added=daily?[]:scope==='all'||scope==='top-five'
+@@ -48,7 +53,7 @@ function index(scope:FootballScope,daily:boolean,reviewedPractice=false){
+       if(!old)names.set(identity,entry);
+       else names.set(identity,{...old,aliases:[...new Set([...old.aliases,...entry.aliases])]});
+     }
+-    if(includeReviewed)for(const entry of reviewedEntries){
++    for(const entry of reviewed.map(convertRow)){
+       const identity=radarNameKey(entry.name);
+       if(!names.has(identity))names.set(identity,entry);
+     }
+@@ -111,7 +116,8 @@ function practiceIndex(scope:FootballScope){
+     if(earlier&&earlier.join('\x00')!==career.join('\x00'))conflicts.add(identity);
+     else careers.set(identity,career);
+   }
+-  if(inReviewedScope(scope))for(const [name,,,path] of officialRetiredRows){
++  const reviewed=reviewedRowsForScope(scope);
++  for(const [name,,,path] of reviewed){
+     const identity=radarNameKey(name);
+     if(!careers.has(identity))careers.set(identity,[...new Set(path.map(careerKey))]);
+   }
+@@ -125,6 +131,7 @@ function practiceIndex(scope:FootballScope){
+     const target=makeTarget(player);
+     return target&&!names.has(identity)&&!conflicts.has(identity)&&target.career.length>=2?[target]:[];
+   });
++  const reviewedNames=new Set(reviewed.map(([name])=>radarNameKey(name)));
+   const featured=extra.filter(player=>player.clubs.length>0 || player.career.length>=4 || reviewedNames.has(radarNameKey(player.name)));
+   const result={careers,core,normal:[...core,...featured],hard:extra};
+   practiceIndexes.set(scope,result);
+diff --git a/lib/games/radar-retired-review.ts b/lib/games/radar-retired-review.ts
+index 33455d4..265b3a9 100644
+--- a/lib/games/radar-retired-review.ts
++++ b/lib/games/radar-retired-review.ts
+@@ -26,3 +26,34 @@ export const reviewedEnglandRetired = [
+     clubs:['Aston Villa','Manchester City','Everton','West Bromwich Albion'],
+     source:'https://www.premierleague.com/en/news/1784897'},
+ ] as const;
++
++// Verified senior Spanish top-flight appearances only; clubs from other
++// countries or divisions are intentionally outside this particular review.
++export const reviewedSpainRetired = [
++  {name:'Gaizka Mendieta',aliases:['Mendieta'],role:'MF',
++    clubs:['Valencia CF','FC Barcelona'],
++    source:'https://www.laliga.com/en-US/news/the-players-who-have-starred-at-both-fc-barcelona-and-valencia-cf'},
++  {name:'Joaquín Sánchez',aliases:['Joaquín','Joaquín Sánchez Rodríguez'],role:'FW',
++    clubs:['Real Betis','Valencia CF','Málaga CF'],
++    source:'https://www.realbetisbalompie.es/news/current_news/joaquin-capitan-y-leyenda-del-real-betis-anuncia-su-retirada-28945'},
++  {name:'Fernando Hierro',aliases:['Hierro','Fernando Ruiz Hierro'],role:'DF',
++    clubs:['Real Valladolid','Real Madrid'],
++    source:'https://www.realmadrid.com/es-ES/el-club/historia/leyendas-futbol/fernando-ruiz-hierro'},
++  {name:'Juan Carlos Valerón',aliases:['Valerón','Juan Carlos Valerón Santana'],role:'MF',
++    clubs:['RCD Mallorca','Atlético Madrid','Deportivo La Coruña','UD Las Palmas'],
++    source:'https://www.udlaspalmas.es/noticias/valeron-alcanza-los-400-partidos-en-primera-division'},
++  {name:'Rubén Baraja',aliases:['Baraja','Pipo Baraja'],role:'MF',
++    clubs:['Real Valladolid','Atlético Madrid','Valencia CF'],
++    source:'https://www.valenciacf.com/en-biography-ruben-baraja-2023-02-14'},
++  {name:'Fernando Morientes',aliases:['Morientes'],role:'FW',
++    clubs:['Real Zaragoza','Real Madrid','Valencia CF'],
++    source:'https://www.laliga.com/es-US/noticias/fernando-morientes-en-juego-de-cromos'},
++  {name:'Juanfran Torres',aliases:['Juan Francisco Torres Belén'],role:'DF',
++    clubs:['Real Madrid','RCD Espanyol','CA Osasuna','Atlético Madrid'],
++    source:'https://www.atleticodemadrid.com/noticias/juanfran-estoy-orgulloso-de-vestir-esta-camiseta-y-pertenecer-a-este-club'},
++  // Do not register the short alias "Diego López"; the active roster already
++  // has the Valencia forward under that name.
++  {name:'Diego López Rodríguez',aliases:[],role:'GK',
++    clubs:['Real Madrid','Villarreal CF','Sevilla FC','RCD Espanyol'],
++    source:'https://campaigns.rcdespanyol.com/es/noticia/diego-lopez-cumple-250-partidos-con-victoria/4491'},
++] as const;
+diff --git a/recovery/STATUS.md b/recovery/STATUS.md
+index 5fbf19b..4a663ab 100644
+--- a/recovery/STATUS.md
++++ b/recovery/STATUS.md
+@@ -78,3 +78,14 @@ mystery targets in Standard and Hard practice. No territory, other
+ leagues, ranked guesses, or daily roster change. This gives 54 reviewed
+ retired supplement rows in the reconstruction, still short of the
+ reported 99 public rows and not a claim of exact identity parity.
++
++## Reviewed retired La Liga players in Radar practice
++
++The separate source-checked lot adds eight former players in Spain, Top five
++and All local practice, for 62 supplement rows including the original archive
++and Premier League lot (not claimed as the 99 previously reported live).
++The clues use only independently sourced top-flight clubs in Spain, not
++complete careers or presumed international teams. The active Diego López
++and retired goalkeeper Diego López Rodríguez remain separate, and Valerón's
++accentless alias is accepted. Standard and Hard practice can draw the new
++players; the ranked/daily target and guess rosters did not change.
+diff --git a/tests/e2e/radar-recovery.spec.ts b/tests/e2e/radar-recovery.spec.ts
+index f803fde..a9b26a7 100644
+--- a/tests/e2e/radar-recovery.spec.ts
++++ b/tests/e2e/radar-recovery.spec.ts
+@@ -99,3 +99,36 @@ test('Premier League practice accepts a reviewed retired player and his alias at
+     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+   }finally{await ctx.close();}
+ });
++
++test('Spanish league practice separates the two Diego López players and accepts Valerón without an accent',async({browser,baseURL})=>{
++  const pool=radarPracticeTargetPool('spain','hard');
++  let seed=1;
++  while(seed<5000&&pool[Math.floor(random(seed)()*pool.length)].name!=='Juan Carlos Valerón')seed++;
++  expect(seed).toBeLessThan(5000);
++  const ctx=await browser.newContext({...devices['iPhone 13'],viewport:{width:320,height:680},baseURL});
++  try{
++    await ctx.addInitScript(seed=>{
++      const previous=crypto.getRandomValues.bind(crypto);
++      Object.defineProperty(crypto,'getRandomValues',{value:(array:ArrayBufferView<ArrayBuffer>)=>{
++        if(array instanceof Uint32Array&&array.length===1){array[0]=seed;return array;}
++        return previous(array);
++      }});
++    },seed);
++    const page=await ctx.newPage();
++    await page.goto('/es/juegos/radar-de-jugadores');
++    await page.getByRole('combobox',{name:'Liga',exact:true}).selectOption('spain');
++    await page.getByRole('combobox',{name:'Dificultad',exact:true}).selectOption('hard');
++    await page.getByRole('button',{name:'Empezar partida',exact:true}).tap();
++    const input=page.getByRole('textbox',{name:'Futbolista',exact:true});
++    const compare=page.getByRole('button',{name:'Comparar jugador',exact:true});
++    await input.fill('Diego López');await compare.tap();
++    await expect(page.locator('.radar-results strong').first()).toHaveText('Diego López');
++    await input.fill('Diego López Rodríguez');await compare.tap();
++    await expect(page.locator('.radar-results strong').first()).toHaveText('Diego López Rodríguez');
++    await input.fill('valeron');
++    await expect(page.getByRole('button',{name:'Juan Carlos Valerón',exact:true})).toBeVisible();
++    await compare.tap();
++    await expect(page.locator('.results').getByText(/^Correcto: Juan Carlos Valerón(?: · Récord personal)?$/)).toBeVisible();
++    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++  }finally{await ctx.close();}
++});
+diff --git a/tests/unit/radar-recovery.test.ts b/tests/unit/radar-recovery.test.ts
+index 81095f6..ddcb76f 100644
+--- a/tests/unit/radar-recovery.test.ts
++++ b/tests/unit/radar-recovery.test.ts
+@@ -98,3 +98,32 @@ test('reviewed retired players are available for the appropriate practice scopes
+     {kind:'roster-guess',value:'Andrew Cole',at:10},{kind:'roster-guess',value:target.name,at:400},{kind:'finish',at:401}
+   ]),{score:900,correct:1});
+ });
++
++test('reviewed La Liga players are scoped to practice, with accented aliases and exact homonym handling',async()=>{
++  const {reviewedSpainRetired}=await import('../../lib/games/radar-retired-review');
++  const {suggestRadarEntries}=await import('../../lib/games/radar-entry');
++  assert.equal(new Set(reviewedSpainRetired.map(({name})=>radarNameKey(name))).size,8);
++  for(const row of reviewedSpainRetired){
++    assert.ok(new URL(row.source).protocol==='https:');
++    for(const scope of ['all','top-five','spain'] as const){
++      const guess=resolveRadarEntry(row.name,scope,false,true)!;
++      assert.equal(guess.name,row.name);
++      assert.equal(radarPracticePlayer(guess,scope).career.length,row.clubs.length);
++      for(const difficulty of ['standard','hard'] as const)
++        assert.ok(radarPracticeTargetPool(scope,difficulty).some(target=>target.name===row.name));
++      assert.equal(resolveRadarEntry(row.name,scope),undefined);
++      assert.equal(resolveRadarEntry(row.name,scope,true,true),undefined);
++    }
++    for(const scope of ['england','italy','germany','france'] as const)
++      assert.equal(resolveRadarEntry(row.name,scope,false,true),undefined);
++  }
++  assert.equal(resolveRadarEntry('valeron','spain',false,true)?.name,'Juan Carlos Valerón');
++  assert.ok(suggestRadarEntries('valer','spain',false,8,true).includes('Juan Carlos Valerón'));
++  const current=resolveRadarEntry('Diego López','spain',false,true);
++  assert.equal(current?.name,'Diego López');
++  assert.equal(current?.role,'front');
++  assert.equal(resolveRadarEntry('Diego López Rodríguez','spain',false,true)?.role,'keeper');
++  const joaquin=resolveRadarEntry('Joaquin','spain',false,true)!;
++  const mendieta=resolveRadarEntry('mendieta','spain',false,true)!;
++  assert.ok(radarPracticeDistance(radarPracticePlayer(joaquin,'spain'),radarPracticePlayer(mendieta,'spain')).shared.includes('valencia cf'));
++});
+-- 
+2.56.1
+
